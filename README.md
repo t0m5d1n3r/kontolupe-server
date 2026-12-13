@@ -312,6 +312,8 @@ node scripts/tour.mjs                                          # rebuild the ani
 
 Issues and pull requests are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+Contact: **kontolupe@2csystems.de** · security problems: **security@2csystems.de** (see [SECURITY.md](SECURITY.md)). For bugs and feature requests please use [GitHub issues](https://github.com/t0m5d1n3r/kontolupe-server/issues).
+
 ## License
 
 [MIT](LICENSE) – provided "as is", without warranty. You are responsible for any actions taken with your bank account.
