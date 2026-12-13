@@ -62,15 +62,36 @@ Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimn
 
 ## Screenshots
 
-| | |
-|---|---|
-| <img src="docs/images/planung.png" alt="Planung"><br>**Planung:** Prognose, Abo-Radar, Budgets | <img src="docs/images/radar-jump.png" alt="Radar-Sprung"><br>**Radar-Klick** springt zu den passenden Buchungen |
-| <img src="docs/images/analyse.png" alt="Analyse"><br>**Analyse** | <img src="docs/images/depot.png" alt="Depot"><br>**Depot** |
-| <img src="docs/images/steuern.png" alt="Steuern"><br>**Steuern** mit Beleg-Checkliste | <img src="docs/images/sicherheit.png" alt="Sicherheit"><br>**Sicherheit:** Benutzer und Sitzungen |
-| <img src="docs/images/design-picker.png" alt="Design-Auswahl"><br>**Design-Auswahl** | <img src="docs/images/theme-cyberpunk.png" alt="Cyberpunk"><br>Stil Cyberpunk |
-| <img src="docs/images/theme-glas.png" alt="Glas"><br>Stil Glas | <img src="docs/images/dashboard-dark.png" alt="Dunkel"><br>Dunkelmodus |
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/planung.png"><img src="docs/images/gallery/planung.png" alt="Planung" width="440"></a><br><b>Planung</b><br><sub>Prognose, Abo-Radar, Budgets</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/radar-jump.png"><img src="docs/images/gallery/radar-jump.png" alt="Abo-Radar" width="440"></a><br><b>Abo-Radar</b><br><sub>ein Klick springt zu den passenden Buchungen</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/analyse.png"><img src="docs/images/gallery/analyse.png" alt="Analyse" width="440"></a><br><b>Analyse</b><br><sub>Einnahmen, Ausgaben, Kategorien, Sparquote</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/depot.png"><img src="docs/images/gallery/depot.png" alt="Depot" width="440"></a><br><b>Depot</b><br><sub>Positionen, Dividenden, Aufteilung</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/steuern.png"><img src="docs/images/gallery/steuern.png" alt="Steuern" width="440"></a><br><b>Steuern</b><br><sub>21 Steuerbereiche, Beleg-Checkliste, Steuer-Paket</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/konten.png"><img src="docs/images/gallery/konten.png" alt="Konten" width="440"></a><br><b>Konten</b><br><sub>Umsätze, Suche, Notizen, Export</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/automatik.png"><img src="docs/images/gallery/automatik.png" alt="Automatik" width="440"></a><br><b>Automatik</b><br><sub>Paperless-ngx, Monatsbericht per Mail</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/sicherheit.png"><img src="docs/images/gallery/sicherheit.png" alt="Sicherheit" width="440"></a><br><b>Sicherheit</b><br><sub>Benutzer, Rollen, Sitzungen</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/design-picker.png"><img src="docs/images/gallery/design-picker.png" alt="Design-Auswahl" width="440"></a><br><b>Design-Auswahl</b><br><sub>19 Farbthemes, 10 Stile</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/dashboard-dark.png"><img src="docs/images/gallery/dashboard-dark.png" alt="Dunkelmodus" width="440"></a><br><b>Dunkelmodus</b></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/theme-cyberpunk.png"><img src="docs/images/gallery/theme-cyberpunk.png" alt="Stil Cyberpunk" width="440"></a><br><b>Stil Cyberpunk</b></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/theme-glas.png"><img src="docs/images/gallery/theme-glas.png" alt="Stil Glas" width="440"></a><br><b>Stil Glas</b></td>
+</tr>
+</table>
 
-Alle Bilder zeigen den eingebauten Demo-Modus mit erfundenen Daten.
+<p align="center"><img src="docs/images/mobile.png" alt="Handy-Ansicht" width="220"><br><b>Auf dem Handy</b></p>
+
+Ein Klick auf ein Bild öffnet die ganze Seite. Alle Bilder zeigen den eingebauten Demo-Modus mit erfundenen Daten.
 
 ## Voraussetzungen
 

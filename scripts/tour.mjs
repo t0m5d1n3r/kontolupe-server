@@ -1,4 +1,5 @@
-// Builds the animated README tour (docs/images/tour.png, an animated PNG) from the screenshots.
+// Builds the animated README tour (docs/images/tour.png, an animated PNG) and the uniform
+// README gallery (docs/images/gallery/*.png) from the screenshots.
 //   node scripts/tour.mjs        (run scripts/screenshots.mjs first)
 // No dependencies: decodes the 8-bit RGB screenshots, crops them to 1440x900 and writes APNG frames.
 import fs from 'node:fs';
@@ -75,3 +76,14 @@ parts.push(chunk('IEND', Buffer.alloc(0)));
 const png = Buffer.concat(parts);
 fs.writeFileSync(new URL('tour.png', DIR), png);
 console.log('saved tour.png', Math.round(png.length / 1024), 'KB');
+
+// README gallery: every screenshot as a uniform 1440x900 picture (tall full-page shots cropped to the top)
+const GALLERY = ['planung', 'radar-jump', 'analyse', 'depot', 'steuern', 'konten', 'automatik', 'sicherheit', 'design-picker', 'dashboard-dark', 'theme-cyberpunk', 'theme-glas'];
+const GDIR = new URL('gallery/', DIR);
+fs.mkdirSync(GDIR, { recursive: true });
+for (const name of GALLERY) {
+  const img = decode(new URL(name + '.png', DIR));
+  const out = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', encode(img)), chunk('IEND', Buffer.alloc(0))]);
+  fs.writeFileSync(new URL(name + '.png', GDIR), out);
+}
+console.log('saved gallery/', GALLERY.length, 'pictures');

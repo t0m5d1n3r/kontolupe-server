@@ -73,25 +73,36 @@ Kontolupe runs as a single hardened Docker container in your home network. It ta
 
 ## Screenshots
 
-| | |
-|---|---|
-| <img src="docs/images/planung.png" alt="Planning"><br>**Planning:** forecast, subscription radar, budgets | <img src="docs/images/radar-jump.png" alt="Radar jump"><br>**Radar click** jumps to the matching transactions |
-| <img src="docs/images/analyse.png" alt="Analysis"><br>**Analysis** | <img src="docs/images/depot.png" alt="Depot"><br>**Depot** |
-| <img src="docs/images/steuern.png" alt="Taxes"><br>**Taxes** with document checklist | <img src="docs/images/sicherheit.png" alt="Security"><br>**Security:** users and sessions |
-| <img src="docs/images/design-picker.png" alt="Design picker"><br>**Design picker** | <img src="docs/images/theme-cyberpunk.png" alt="Cyberpunk theme"><br>Cyberpunk style |
-| <img src="docs/images/theme-glas.png" alt="Glass theme"><br>Glass style | <img src="docs/images/dashboard-dark.png" alt="Dark mode"><br>Dark mode |
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/planung.png"><img src="docs/images/gallery/planung.png" alt="Planning" width="440"></a><br><b>Planning</b><br><sub>forecast, subscription radar, budgets</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/radar-jump.png"><img src="docs/images/gallery/radar-jump.png" alt="Subscription radar" width="440"></a><br><b>Subscription radar</b><br><sub>one click jumps to the matching transactions</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/analyse.png"><img src="docs/images/gallery/analyse.png" alt="Analysis" width="440"></a><br><b>Analysis</b><br><sub>income, expenses, categories, savings rate</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/depot.png"><img src="docs/images/gallery/depot.png" alt="Depot" width="440"></a><br><b>Depot</b><br><sub>positions, dividends, allocation</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/steuern.png"><img src="docs/images/gallery/steuern.png" alt="Taxes" width="440"></a><br><b>Taxes</b><br><sub>21 tax groups, document checklist, tax package</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/konten.png"><img src="docs/images/gallery/konten.png" alt="Accounts" width="440"></a><br><b>Accounts</b><br><sub>transactions, search, notes, export</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/automatik.png"><img src="docs/images/gallery/automatik.png" alt="Automation" width="440"></a><br><b>Automation</b><br><sub>Paperless-ngx, monthly report by e-mail</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/sicherheit.png"><img src="docs/images/gallery/sicherheit.png" alt="Security" width="440"></a><br><b>Security</b><br><sub>users, roles, sessions</sub></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/design-picker.png"><img src="docs/images/gallery/design-picker.png" alt="Design picker" width="440"></a><br><b>Design picker</b><br><sub>19 colour themes, 10 styles</sub></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/dashboard-dark.png"><img src="docs/images/gallery/dashboard-dark.png" alt="Dark mode" width="440"></a><br><b>Dark mode</b></td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><a href="docs/images/theme-cyberpunk.png"><img src="docs/images/gallery/theme-cyberpunk.png" alt="Cyberpunk style" width="440"></a><br><b>Cyberpunk style</b></td>
+<td width="50%" align="center" valign="top"><a href="docs/images/theme-glas.png"><img src="docs/images/gallery/theme-glas.png" alt="Glass style" width="440"></a><br><b>Glass style</b></td>
+</tr>
+</table>
 
-<details>
-<summary>More: accounts, automation, login, mobile</summary>
+<p align="center"><img src="docs/images/mobile.png" alt="Mobile view" width="220"><br><b>On your phone</b></p>
 
-<img src="docs/images/konten.png" alt="Accounts" width="800">
-<img src="docs/images/automatik.png" alt="Automation" width="800">
-<img src="docs/images/login.png" alt="Login" width="800">
-<img src="docs/images/mobile.png" alt="Mobile" width="300">
-
-</details>
-
-All screenshots show the built-in demo mode with fictional data.
+Click a picture to see the full page. All screenshots show the built-in demo mode with fictional data.
 
 ## Requirements
 
