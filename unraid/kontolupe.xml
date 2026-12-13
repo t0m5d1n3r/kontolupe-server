@@ -7,7 +7,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/t0m5d1n3r/kontolupe-server/issues</Support>
   <Project>https://github.com/t0m5d1n3r/kontolupe-server</Project>
-  <ReadMe>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/README.md</ReadMe>
+  <ReadMe>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/README.en.md</ReadMe>
   <Overview>Self-hosted web app for your comdirect (German bank) accounts and depot via the official comdirect REST API: subscription and contract radar, budgets, balance forecast, dividend calendar, tax overview with document checklist, Paperless-ngx export and monthly PDF reports. Credentials are stored in an AES-256-GCM vault, multi-user with roles, 12 languages, no telemetry.&#xD;
 &#xD;
 After the first start, open the WebUI and enter the setup code shown in the container log. Set DEMO_MODE to true to try it with fictional data, no bank account needed.&#xD;

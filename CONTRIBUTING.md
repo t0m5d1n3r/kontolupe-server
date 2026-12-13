@@ -27,7 +27,7 @@ docker build -t kontolupe:dev .
 
 - Keep changes focused; describe what and why in the PR.
 - Add or extend tests in `test/` for new logic (the demo bank in `app/demo/` is available to tests).
-- Update `README.md` / `README.de.md` and `CHANGELOG.md` if behaviour or configuration changes.
+- Update `README.md` (German) / `README.en.md` (English) and `CHANGELOG.md` if behaviour or configuration changes.
 - If the UI changes visibly, regenerate the screenshots with `node scripts/screenshots.mjs`.
 
 ## Adding another bank
