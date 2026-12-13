@@ -1,0 +1,12 @@
+<CommunityApplications>
+  <Profile>
+**Kontolupe** – a self-hosted web app for your comdirect (German bank) accounts and depot, using the official comdirect REST API.
+
+Subscription and contract radar, budgets, balance forecast, dividend calendar, tax overview with document checklist, Paperless-ngx export and monthly PDF reports. Credentials are kept in an AES-256-GCM vault; multi-user with roles; 12 languages; no telemetry; zero npm dependencies.
+
+Try it without a bank account by setting DEMO_MODE to true. Support: GitHub issues. Independent community project, not affiliated with comdirect bank AG.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/icon-256.png</Icon>
+  <WebPage>https://github.com/t0m5d1n3r/kontolupe-server</WebPage>
+  <Photo>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/social-preview.png</Photo>
+</CommunityApplications>

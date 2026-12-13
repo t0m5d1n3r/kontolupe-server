@@ -7,7 +7,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/t0m5d1n3r/kontolupe-server/issues</Support>
   <Project>https://github.com/t0m5d1n3r/kontolupe-server</Project>
-  <ReadMe>https://github.com/t0m5d1n3r/kontolupe-server#readme</ReadMe>
+  <ReadMe>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/README.md</ReadMe>
   <Overview>Self-hosted web app for your comdirect (German bank) accounts and depot via the official comdirect REST API: subscription and contract radar, budgets, balance forecast, dividend calendar, tax overview with document checklist, Paperless-ngx export and monthly PDF reports. Credentials are stored in an AES-256-GCM vault, multi-user with roles, 12 languages, no telemetry.&#xD;
 &#xD;
 After the first start, open the WebUI and enter the setup code shown in the container log. Set DEMO_MODE to true to try it with fictional data, no bank account needed.&#xD;
@@ -15,7 +15,17 @@ After the first start, open the WebUI and enter the setup code shown in the cont
 The data directory must be writable for UID 1000 (the container runs as non-root). Before the first start run: mkdir -p /mnt/user/appdata/kontolupe &amp;&amp; chown 1000:1000 /mnt/user/appdata/kontolupe&#xD;
 &#xD;
 Independent community project, not affiliated with comdirect bank AG.</Overview>
-  <Category>Productivity: Tools:</Category>
+  <Category>Productivity: Tools:Utilities</Category>
+  <ExtraSearchTerms>comdirect bank banking finance budget subscriptions tax paperless depot</ExtraSearchTerms>
+  <License>MIT</License>
+  <Shell>sh</Shell>
+  <MinVer>6.10</MinVer>
+  <Date>2026-12-13</Date>
+  <Changes>Initial Community Applications release (Kontolupe 1.1.0).</Changes>
+  <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/dashboard.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/radar-jump.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/steuern.png</Screenshot>
+  <TemplateURL>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/unraid/kontolupe.xml</TemplateURL>
   <WebUI>https://[IP]:[PORT:8443]/</WebUI>
   <Icon>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/icon-256.png</Icon>
   <ExtraParams>--read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --memory 512m</ExtraParams>
