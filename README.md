@@ -151,6 +151,12 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-Kontolupe.xml \
 Danach **Docker → Container hinzufügen**, unter *Vorlage* **Kontolupe** wählen und **Anwenden**. Der Einrichtungscode steht im Container-Log.
 </details>
 
+<details>
+<summary>CasaOS / ZimaOS</summary>
+
+Im App-Store auf **+ → Install a customized app → Import** gehen und den Inhalt von [`casaos/docker-compose.yml`](casaos/docker-compose.yml) einfügen. Die Daten liegen in einem Docker-Volume, ein `chown` ist nicht nötig.
+</details>
+
 ## Demo ausprobieren
 
 Mit erfundenen Konten, Umsätzen und Depot, ganz ohne Bankzugang:

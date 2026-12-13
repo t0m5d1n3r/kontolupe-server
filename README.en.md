@@ -162,6 +162,12 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-Kontolupe.xml \
 Then go to **Docker → Add Container**, choose **Kontolupe** under *Template* and click **Apply**. The setup code is in the container log.
 </details>
 
+<details>
+<summary>CasaOS / ZimaOS</summary>
+
+In the app store, click **+ → Install a customized app → Import** and paste the content of [`casaos/docker-compose.yml`](casaos/docker-compose.yml). Data is kept in a Docker volume, no `chown` needed.
+</details>
+
 ## Try the demo
 
 Want to look around first? Start it with fictional accounts, transactions and depot – no bank credentials required:

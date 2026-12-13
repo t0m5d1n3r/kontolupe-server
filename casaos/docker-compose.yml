@@ -1,0 +1,133 @@
+name: kontolupe
+services:
+  kontolupe:
+    image: ghcr.io/t0m5d1n3r/kontolupe-server:1.1.0
+    container_name: kontolupe
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - target: 8443
+        published: "8443"
+        protocol: tcp
+    environment:
+      DEMO_MODE: "false"
+      ALLOWED_NETWORKS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8
+      AUTO_LOCK_MINUTES: "15"
+      TRADING_ENABLED: "false"
+      TZ: Europe/Berlin
+    volumes:
+      # named volume: the container runs as non-root (UID 1000) and Docker copies the
+      # correct ownership into a new named volume – no manual chown needed
+      - type: volume
+        source: kontolupe-data
+        target: /data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    x-casaos:
+      envs:
+        - container: DEMO_MODE
+          description:
+            en_US: true = fictional demo data instead of a real bank connection
+            de_DE: true = erfundene Demo-Daten statt echter Bankverbindung
+        - container: ALLOWED_NETWORKS
+          description:
+            en_US: Client networks allowed to connect (CIDR, comma separated)
+            de_DE: Netze, aus denen zugegriffen werden darf (CIDR, durch Komma getrennt)
+        - container: AUTO_LOCK_MINUTES
+          description:
+            en_US: Lock the vault after this many minutes of inactivity
+            de_DE: Tresor nach so vielen Minuten Inaktivität sperren
+        - container: TRADING_ENABLED
+          description:
+            en_US: true allows placing orders (real money) – off by default
+            de_DE: true erlaubt Orders (echtes Geld) – standardmäßig aus
+        - container: TZ
+          description:
+            en_US: Time zone
+            de_DE: Zeitzone
+      ports:
+        - container: "8443"
+          description:
+            en_US: WebUI port (HTTPS, self-signed certificate)
+            de_DE: WebUI-Port (HTTPS, selbstsigniertes Zertifikat)
+      volumes:
+        - container: /data
+          description:
+            en_US: Encrypted vault, settings, reports and certificate
+            de_DE: Verschlüsselter Tresor, Einstellungen, Berichte und Zertifikat
+volumes:
+  kontolupe-data:
+    name: kontolupe-data
+x-casaos:
+  id: io.github.t0m5d1n3r.kontolupe
+  main: kontolupe
+  index: /
+  port_map: "8443"
+  scheme: https
+  architectures:
+    - amd64
+    - arm64
+  category: Finance
+  author: t0m5d1n3r
+  developer: t0m5d1n3r
+  icon: https://cdn.jsdelivr.net/gh/t0m5d1n3r/kontolupe-server@main/docs/images/icon-256.png
+  thumbnail: https://cdn.jsdelivr.net/gh/t0m5d1n3r/kontolupe-server@main/docs/images/gallery/radar-jump.png
+  screenshot_link:
+    - https://cdn.jsdelivr.net/gh/t0m5d1n3r/kontolupe-server@main/docs/images/dashboard.png
+    - https://cdn.jsdelivr.net/gh/t0m5d1n3r/kontolupe-server@main/docs/images/gallery/planung.png
+    - https://cdn.jsdelivr.net/gh/t0m5d1n3r/kontolupe-server@main/docs/images/gallery/steuern.png
+  title:
+    en_US: Kontolupe
+  tagline:
+    en_US: Self-hosted dashboard for your comdirect accounts and depot
+    de_DE: Selbst gehostete Auswertung für deine comdirect-Konten und dein Depot
+  description:
+    en_US: |
+      Kontolupe connects to the official comdirect (German online bank) REST API and turns your bank data into answers:
+
+      - Subscription & contract radar: price increases, new or missing direct debits, possible double debits
+      - Budgets with traffic lights, balance forecast until month end, savings goals
+      - Depot: positions, dividend calendar, tax-free allowance, allocation by region and sector
+      - Tax overview (21 German tax groups) with document checklist and a ZIP "tax package"
+      - Automation: bank postbox to Paperless-ngx, monthly PDF report by e-mail
+      - Multi-user with roles, 19 themes, 12 languages
+
+      Credentials are stored in an AES-256-GCM vault, bank tokens only in memory, trading is off by default, no telemetry, zero npm dependencies.
+
+      Independent community project, not affiliated with comdirect bank AG.
+    de_DE: |
+      Kontolupe nutzt die offizielle REST-API der comdirect und macht aus deinen Bankdaten Antworten:
+
+      - Abo- und Vertrags-Radar: Preiserhöhungen, neue oder ausgebliebene Lastschriften, mögliche Doppelabbuchungen
+      - Budgets mit Ampel, Kontostand-Prognose bis Monatsende, Sparziele
+      - Depot: Positionen, Dividendenkalender, Freistellungsauftrag, Aufteilung nach Region und Branche
+      - Steuerübersicht (21 Bereiche) mit Beleg-Checkliste und Steuer-Paket als ZIP
+      - Automatik: Postbox nach Paperless-ngx, Monatsbericht als PDF per Mail
+      - Mehrere Benutzer mit Rollen, 19 Designs, 12 Sprachen
+
+      Zugangsdaten liegen AES-256-verschlüsselt im Tresor, Bank-Tokens nur im Speicher, Handel standardmäßig aus, keine Telemetrie, keine npm-Abhängigkeiten.
+
+      Unabhängiges Community-Projekt, keine Verbindung zur comdirect bank AG.
+  tips:
+    before_install:
+      en_US: |
+        After installing, open the app via HTTPS, accept the self-signed certificate and enter the setup code from the container log. Set DEMO_MODE to true to try it without a bank account. A real connection needs comdirect REST API access (client ID and secret) and the photoTAN/push-TAN app.
+      de_DE: |
+        Nach der Installation die App per HTTPS öffnen, das selbstsignierte Zertifikat akzeptieren und den Einrichtungscode aus dem Container-Log eingeben. Mit DEMO_MODE=true lässt sie sich ohne Bankkonto ausprobieren. Für die echte Verbindung brauchst du comdirect-REST-API-Zugang (Client-ID und Secret) und die photoTAN-/Push-TAN-App.
+  version: "1.1.0"
+  update_at: "2026-12-13"
+  release_notes:
+    en_US: First CasaOS release (Kontolupe 1.1.0, 12 languages).
+  website: https://github.com/t0m5d1n3r/kontolupe-server
+  repo: https://github.com/t0m5d1n3r/kontolupe-server
+  support: https://github.com/t0m5d1n3r/kontolupe-server/issues
+  docs: https://github.com/t0m5d1n3r/kontolupe-server#readme

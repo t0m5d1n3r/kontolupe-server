@@ -5,7 +5,9 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
-- Unraid template (`unraid/kontolupe.xml`) with instructions in the README.
+- Unraid template (`unraid/kontolupe.xml`) with instructions in the README; listed in Unraid Community Applications.
+- CasaOS / ZimaOS app definition (`casaos/docker-compose.yml`).
+- German README is now the default (`README.md`), English in `README.en.md`; uniform screenshot gallery.
 - Animated tour, 30-second demo command and project contact addresses in the README.
 
 ## [1.1.0] – 2026-12-13
