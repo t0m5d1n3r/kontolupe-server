@@ -4,7 +4,7 @@ By default the container serves HTTPS on port 8443 with a **self-signed certific
 
 ## 1. Keep the self-signed certificate
 
-Compare the fingerprint from `docker logs finance-console` with the one your browser shows and accept it. If you open the app by hostname or LAN IP, add it to `PUBLIC_HOST` **before the first start** so it is part of the certificate:
+Compare the fingerprint from `docker logs kontolupe` with the one your browser shows and accept it. If you open the app by hostname or LAN IP, add it to `PUBLIC_HOST` **before the first start** so it is part of the certificate:
 
 ```env
 PUBLIC_HOST=finance.home.lan,192.168.1.20
@@ -13,7 +13,7 @@ PUBLIC_HOST=finance.home.lan,192.168.1.20
 To regenerate the certificate later, delete it and restart:
 
 ```bash
-docker exec finance-console rm /data/tls/cert.pem /data/tls/key.pem && docker restart finance-console
+docker exec kontolupe rm /data/tls/cert.pem /data/tls/key.pem && docker restart kontolupe
 ```
 
 ## 2. Use your own certificate
@@ -21,9 +21,9 @@ docker exec finance-console rm /data/tls/cert.pem /data/tls/key.pem && docker re
 Copy a certificate (full chain) and its private key into the volume, then restart:
 
 ```bash
-docker cp fullchain.pem finance-console:/data/tls/cert.pem
-docker cp privkey.pem   finance-console:/data/tls/key.pem
-docker restart finance-console
+docker cp fullchain.pem kontolupe:/data/tls/cert.pem
+docker cp privkey.pem   kontolupe:/data/tls/key.pem
+docker restart kontolupe
 ```
 
 Works with certificates from your own CA, from Let's Encrypt (DNS challenge) or from your NAS.
@@ -49,7 +49,7 @@ Important:
 ```caddyfile
 finance.home.lan {
     tls internal
-    reverse_proxy finance-console:8443
+    reverse_proxy kontolupe:8443
 }
 ```
 
@@ -57,7 +57,7 @@ finance.home.lan {
 
 ```yaml
 services:
-  finance-console:
+  kontolupe:
     labels:
       - traefik.enable=true
       - traefik.http.routers.finance.rule=Host(`finance.home.lan`)
@@ -70,7 +70,7 @@ services:
 
 ```nginx
 location / {
-    proxy_pass http://finance-console:8443;
+    proxy_pass http://kontolupe:8443;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;

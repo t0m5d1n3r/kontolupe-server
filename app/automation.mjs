@@ -36,7 +36,7 @@ export async function buildMonthlyReport(cd, month, ctx) {
   const cur = summarize(inMonth(month), rules), prev = summarize(inMonth(addMonths(month, -1)), rules), ly = summarize(inMonth(addMonths(month, -12)), rules);
   const asOf = new Date(to + 'T12:00:00');
 
-  const pdf = new Pdf({ title: `Monatsbericht ${monthLabel(month)}`, footer: `Finance Console · Monatsbericht ${monthLabel(month)} · erstellt ${fmtD(today())}` });
+  const pdf = new Pdf({ title: `Monatsbericht ${monthLabel(month)}`, footer: `Kontolupe · Monatsbericht ${monthLabel(month)} · erstellt ${fmtD(today())}` });
   pdf.h1(`Monatsbericht ${monthLabel(month)}`, `${accounts.length} Konto/Konten${positions.length ? ' · ' + positions.length + ' Depotpositionen' : ''} · Umbuchungen zwischen eigenen Konten sind herausgerechnet`);
   const rate = cur.in ? cur.net / cur.in * 100 : null;
   pdf.kpis([
@@ -122,7 +122,7 @@ export async function buildTaxPack(cd, year, ctx, { withDocs = true } = {}) {
   const fsa = fsaStatus(tx, rules, y, Number(settings.tax?.fsa) || 1000);
   const files = [];
 
-  const pdf = new Pdf({ title: `Steuer-Übersicht ${y}`, footer: `Finance Console · Steuer-Übersicht ${y} · erstellt ${fmtD(today())} · ohne Gewähr, keine Steuerberatung` });
+  const pdf = new Pdf({ title: `Steuer-Übersicht ${y}`, footer: `Kontolupe · Steuer-Übersicht ${y} · erstellt ${fmtD(today())} · ohne Gewähr, keine Steuerberatung` });
   pdf.h1(`Steuer-Übersicht ${y}`, `Vorsortierte Zahlungen aus ${accounts.length} Konto/Konten – Grundlage für dich oder deinen Steuerberater`);
   pdf.p('Diese Übersicht ersetzt keine Belege. Maßgeblich sind Rechnungen, Zuwendungsbestätigungen und die Jahressteuerbescheinigung der comdirect. Die Zuordnung erfolgt automatisch über Stichwörter und Kategorien – bitte prüfen.');
   pdf.table([{ label: 'Bereich', w: 4.2 }, { label: 'Formular', w: 2.8 }, { label: 'Anzahl', w: 1, align: 'r' }, { label: 'Summe', w: 2, align: 'r' }],
@@ -172,7 +172,7 @@ export async function buildTaxPack(cd, year, ctx, { withDocs = true } = {}) {
     }
   }
   files.push({ name: `steuer_${y}/LIESMICH.txt`, data: [
-    `Steuer-Paket ${y} – erstellt ${fmtD(today())} mit der Finance Console`, '',
+    `Steuer-Paket ${y} – erstellt ${fmtD(today())} mit Kontolupe`, '',
     'Inhalt:', `- Steuer-Uebersicht_${y}.pdf: vorsortierte Zahlungen nach steuerlichen Bereichen`, `- Zahlungen_${y}.csv: dieselben Zahlungen als Tabelle (Excel)`,
     `- postbox/: ${docs} steuerrelevante Dokumente aus der comdirect-Postbox (Abrechnungen, Gutschriften, Steuerbescheinigung, Ex-post-Kosteninformation)`, '',
     'Hinweise:', '- Die Zuordnung erfolgt automatisch und ersetzt keine Prüfung.', '- Die Beleg-Checkliste in der PDF zeigt, welche Belege noch fehlen (Stand aus der App).', '- Rechnungen (z. B. Handwerker) und Spendenquittungen liegen nicht bei der Bank – bitte ergänzen.',

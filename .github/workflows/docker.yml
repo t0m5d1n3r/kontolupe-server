@@ -11,7 +11,9 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/finance-console
+  IMAGE: ghcr.io/${{ github.repository_owner }}/kontolupe-server
+  # Früherer Name: wird für bestehende Installationen weiter mit veröffentlicht
+  OLD_IMAGE: ghcr.io/${{ github.repository_owner }}/finance-console
 
 jobs:
   publish:
@@ -28,7 +30,9 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE }}
+          images: |
+            ${{ env.IMAGE }}
+            ${{ env.OLD_IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}

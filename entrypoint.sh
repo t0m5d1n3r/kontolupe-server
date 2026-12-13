@@ -19,7 +19,7 @@ if [ "${TLS:-on}" != "off" ] && [ ! -s "$TLS_DIR/cert.pem" ]; then
   done
   echo "Erzeuge selbstsigniertes TLS-Zertifikat ($SAN) ..."
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 825 \
-    -subj "/CN=finance-console" -addext "subjectAltName=$SAN" \
+    -subj "/CN=kontolupe" -addext "subjectAltName=$SAN" \
     -addext "extendedKeyUsage=serverAuth" \
     -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" >/dev/null 2>&1
   openssl x509 -in "$TLS_DIR/cert.pem" -noout -fingerprint -sha256 | sed 's/^/Zertifikat /'

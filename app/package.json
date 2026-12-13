@@ -1,5 +1,5 @@
 {
-  "name": "finance-console",
+  "name": "kontolupe-server",
   "version": "1.0.0",
   "private": true,
   "description": "Self-hosted web app for your comdirect accounts and depot – encrypted, multi-user, no dependencies",
@@ -9,6 +9,6 @@
   "scripts": {
     "start": "node server.mjs"
   },
-  "repository": { "type": "git", "url": "https://github.com/t0m5d1n3r/finance-console.git" },
+  "repository": { "type": "git", "url": "https://github.com/t0m5d1n3r/kontolupe-server.git" },
   "license": "MIT"
 }

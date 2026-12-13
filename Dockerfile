@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
-# Finance Console – schlankes, gehaertetes Runtime-Image (keine npm-Abhaengigkeiten)
+# Kontolupe – schlankes, gehaertetes Runtime-Image (keine npm-Abhaengigkeiten)
 ARG NODE_VERSION=22.24.0
 FROM node:${NODE_VERSION}-alpine
 
-LABEL org.opencontainers.image.title="Finance Console" \
+LABEL org.opencontainers.image.title="Kontolupe" \
       org.opencontainers.image.description="Self-hosted web app for comdirect accounts and depot with an encrypted credential vault" \
-      org.opencontainers.image.source="https://github.com/t0m5d1n3r/finance-console" \
+      org.opencontainers.image.source="https://github.com/t0m5d1n3r/kontolupe-server" \
       org.opencontainers.image.licenses="MIT"
 
 # Sicherheitsupdates, nur benoetigte Pakete; Paketmanager entfernen (Angriffsflaeche)

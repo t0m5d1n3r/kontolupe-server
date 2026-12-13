@@ -164,7 +164,7 @@ export class Pdf {
     objs[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
     objs[pages - 1] = `<< /Type /Pages /Kids [${kids.map((k) => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
     const d = new Date(); const pd = `D:${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}${String(d.getUTCHours()).padStart(2, '0')}${String(d.getUTCMinutes()).padStart(2, '0')}00Z`;
-    const info = add(`<< /Title (${esc(toWin(this.title))}) /Producer (Finance Console) /CreationDate (${pd}) >>`);
+    const info = add(`<< /Title (${esc(toWin(this.title))}) /Producer (Kontolupe) /CreationDate (${pd}) >>`);
     let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const offs = [];
     objs.forEach((o, i) => { offs.push(Buffer.byteLength(out, 'latin1')); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
     const xref = Buffer.byteLength(out, 'latin1');

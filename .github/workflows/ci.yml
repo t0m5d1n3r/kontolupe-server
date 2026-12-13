@@ -29,12 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build image
-        run: docker build -t finance-console:ci .
+        run: docker build -t kontolupe:ci .
       - name: Smoke test (demo mode)
         run: |
           docker run -d --name fc -p 8443:8443 -e DEMO_MODE=true \
             --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true \
-            finance-console:ci
+            kontolupe:ci
           for i in $(seq 1 30); do
             s=$(docker inspect -f '{{.State.Health.Status}}' fc)
             [ "$s" = healthy ] && break

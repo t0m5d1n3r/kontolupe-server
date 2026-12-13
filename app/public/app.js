@@ -1,4 +1,4 @@
-// Finance Console – Frontend (Vanilla JS, kein Build, keine externen Ressourcen)
+// Kontolupe – Frontend (Vanilla JS, kein Build, keine externen Ressourcen)
 import { PRESETS, presetRange, iso, COLS, toCsv, categorize, counterparty, purpose, summarize, recurring, DEFAULT_RULES, docType, setOwnIbans, isOther, suggestKeyword, classify, HEURISTIC_CATS, UMBUCHUNG, recKey } from './shared.mjs';
 import * as I from './insights.mjs';
 const $app = document.getElementById('app');
@@ -26,6 +26,8 @@ function sv(tag, attrs, ...kids) {
   return e;
 }
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
+// Logo + Name, überall gleich (Seitenleiste klein, Anmeldeseiten groß)
+const brand = (big) => h('div', { class: big ? 'brand big' : 'brand' }, h('img', { src: '/icon.svg', alt: '', width: big ? 48 : 30, height: big ? 48 : 30 }), h('span', {}, 'Kontolupe'));
 function toast(msg, err) { const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), err ? 7000 : 3500); }
 
 // ---------- Formatierung ----------
@@ -100,10 +102,10 @@ function viewSetup() {
     } catch (e) { msg.append(h('div', { class: 'alert err' }, errMsg(e))); }
   };
   clear($app).append(h('div', { class: 'center' }, h('form', { class: 'card auth', onsubmit: go },
-    h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Finance Console'),
+    brand(true),
     h('h1', {}, 'Ersteinrichtung'),
     h('p', { class: 'muted' }, 'Deine Zugangsdaten werden einmalig eingegeben und sofort mit AES-256-GCM verschlüsselt auf dem Server abgelegt. Der Schlüssel entsteht aus deiner Passphrase – sie wird nirgends gespeichert.'),
-    h('div', { class: 'alert info small' }, 'Den Einrichtungs-Code findest du im Container-Log (', h('code', {}, 'docker logs finance-console'), ') oder in ', h('code', {}, 'data/setup-token'), '.'),
+    h('div', { class: 'alert info small' }, 'Den Einrichtungs-Code findest du im Container-Log (', h('code', {}, 'docker logs kontolupe'), ') oder in ', h('code', {}, 'data/setup-token'), '.'),
     inp('token', 'Einrichtungs-Code'),
     S.st.demo ? h('div', { class: 'alert warn small' }, 'Demo-Modus: Es werden keine Bank-Zugangsdaten benötigt, alle Konten und Umsätze sind erfunden.') : [
       h('h3', {}, 'comdirect API-Zugang'),
@@ -147,7 +149,7 @@ function viewUnlock() {
     }
   };
   clear($app).append(h('div', { class: 'center' }, h('form', { class: 'card auth', onsubmit: go },
-    h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Finance Console'),
+    brand(true),
     h('h1', {}, multi ? 'Anmelden' : 'Tresor entsperren'),
     multi ? h('div', { class: 'field' }, h('label', { for: 'pu' }, 'Benutzer'), user) : null,
     h('div', { class: 'field' }, label, pass),
@@ -172,7 +174,7 @@ function viewShell() {
   const nav = h('nav', { class: 'nav' }, items.map(([id, label, ic]) => h('button', { 'data-p': id, 'aria-current': S.page === id ? 'page' : null, onclick: () => go(id) }, h('span', { 'aria-hidden': 'true' }, ic), label)));
   const u = S.st.user;
   clear($app).append(h('div', { class: 'shell' },
-    h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('img', { src: '/icon.svg', alt: '' }), 'Finance Console'), nav, h('div', { class: 'spacer' }),
+    h('aside', { class: 'side' }, brand(), nav, h('div', { class: 'spacer' }),
       h('div', { class: 'sidefoot' },
         u && S.st.multiUser ? h('div', { class: 'small muted whoami' }, '👤 ', u.role === 'owner' ? 'Besitzer' : u.name, u.role !== 'owner' ? ' · ' + u.roleText : '') : null,
         h('button', { class: 'btn', onclick: lockNow, title: isOwner() ? 'Meldet alle Benutzer ab und schließt den Tresor' : 'Nur dich abmelden' }, isOwner() ? '🔒 Sperren' : '⎋ Abmelden'))),

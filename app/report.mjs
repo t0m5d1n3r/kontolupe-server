@@ -103,7 +103,7 @@ ${a.rec.length ? `<h3>Wiederkehrende Zahlungen</h3><table><tr><th>Empfänger</th
 ${d.positions.length ? `<h3>Bestand</h3><table><tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Wert</th><th class="r">G/V</th></tr>${d.positions.map((p) => `<tr><td>${esc(p.instrument?.name || p.wkn)}</td><td class="r">${esc(p.quantity?.value)}</td><td class="r">${eur(num(p.currentValue))}</td><td class="r">${eur(num(p.profitLossPurchaseAbs))}</td></tr>`).join('')}</table>` : ''}`);
   }
   if (opts.documents) sec.push(`<h2>Postbox</h2><p>${rep.docs} Dokument(e) exportiert${rep.docsFailed ? `, ${rep.docsFailed} nicht abrufbar` : ''}.</p>`);
-  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Finance Console Bericht ${esc(period)}</title>
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Kontolupe Bericht ${esc(period)}</title>
 <style>body{font:14px/1.45 system-ui,Segoe UI,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;color:#16201b}h1{color:#0b6b4b}h2{margin-top:34px;border-bottom:2px solid #0b6b4b;padding-bottom:4px}
 table{border-collapse:collapse;width:100%;margin:8px 0 16px}td,th{padding:5px 8px;border-bottom:1px solid #dfe5e0;text-align:left}.r{text-align:right;font-variant-numeric:tabular-nums}.k{max-width:460px}.m{color:#5d6b63}.p{color:#117a45}.n{color:#c62828}
 @media print{body{margin:0}h2{break-before:auto}table{break-inside:auto}}</style></head><body>

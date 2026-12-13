@@ -1,6 +1,6 @@
 # Security model
 
-Finance Console handles banking credentials, so it is built to keep them away from disk in plain text, from the browser and from logs.
+Kontolupe handles banking credentials, so it is built to keep them away from disk in plain text, from the browser and from logs.
 
 | Topic | Implementation |
 |---|---|

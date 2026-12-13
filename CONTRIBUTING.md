@@ -12,7 +12,7 @@ Thanks for helping! Bug reports, ideas and pull requests are welcome.
 ## Getting started
 
 ```bash
-git clone https://github.com/t0m5d1n3r/finance-console.git && cd finance-console
+git clone https://github.com/t0m5d1n3r/kontolupe-server.git && cd kontolupe-server
 DEMO_MODE=true TLS=off DATA_DIR=./data node app/server.mjs     # http://localhost:8443
 ```
 
@@ -22,7 +22,7 @@ Requires Node.js 22 or newer.
 
 ```bash
 node --test "test/*.test.mjs"          # all tests must pass
-docker build -t finance-console:dev .
+docker build -t kontolupe:dev .
 ```
 
 - Keep changes focused; describe what and why in the PR.

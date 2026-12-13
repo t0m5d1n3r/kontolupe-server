@@ -22,7 +22,7 @@ body:
     id: version
     attributes:
       label: Image version / tag
-      placeholder: "ghcr.io/t0m5d1n3r/finance-console:1.0.0"
+      placeholder: "ghcr.io/t0m5d1n3r/kontolupe-server:1.0.0"
   - type: input
     id: env
     attributes:
@@ -32,5 +32,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Output of `docker logs finance-console` (check that it contains nothing private)
+      description: Output of `docker logs kontolupe` (check that it contains nothing private)
       render: text

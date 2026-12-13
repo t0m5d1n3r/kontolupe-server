@@ -1,5 +1,5 @@
 // ============================================================
-// Finance Console – Server (Node.js >= 22, keine Abhaengigkeiten)
+// Kontolupe – Server (Node.js >= 22, keine Abhaengigkeiten)
 // ============================================================
 import https from 'node:https';
 import http from 'node:http';
@@ -205,7 +205,7 @@ let autoRunning = false;
 const ctx = () => ({ rules: store.settings.rules || DEFAULT_RULES, settings: store.settings, history: store.history, notes: store.notes || {} });
 async function deliverReport(month, buf, { mail, paperless }) {
   const a = auto(); const name = `Monatsbericht_${month}.pdf`; const out = [];
-  if (mail) { await sendMail(a.mail, { subject: `Monatsbericht ${month} – comdirect`, text: `Hallo,\n\nanbei der automatische Monatsbericht für ${month}.\n\nErstellt von der Finance Console.`, attachments: [{ name, type: 'application/pdf', data: buf }] }); out.push('per Mail verschickt'); }
+  if (mail) { await sendMail(a.mail, { subject: `Monatsbericht ${month} – comdirect`, text: `Hallo,\n\nanbei der automatische Monatsbericht für ${month}.\n\nErstellt mit Kontolupe.`, attachments: [{ name, type: 'application/pdf', data: buf }] }); out.push('per Mail verschickt'); }
   if (paperless) {
     const { uploadDocument, ensureNamed } = await import('./paperless.mjs');
     const c = new Map(); const tags = [];
@@ -775,7 +775,7 @@ async function handle(req, res) {
       try { const r = await testPaperless(auto().paperless); return send(res, 200, { ok: true, ...r }); } catch (e) { return fail(res, 502, e.message); }
     }
     if (p === '/api/automation/mail/test' && m === 'POST') {
-      try { const r = await sendMail(auto().mail, { subject: 'Testnachricht – Finance Console', text: 'Der Mailversand der Finance Console funktioniert.' }); audit('automation.mailtest', {}, ip); return send(res, 200, r); } catch (e) { return fail(res, 502, 'Mailversand fehlgeschlagen: ' + e.message); }
+      try { const r = await sendMail(auto().mail, { subject: 'Testnachricht – Kontolupe', text: 'Der Mailversand von Kontolupe funktioniert.' }); audit('automation.mailtest', {}, ip); return send(res, 200, r); } catch (e) { return fail(res, 502, 'Mailversand fehlgeschlagen: ' + e.message); }
     }
     if (p === '/api/automation/paperless/skip' && m === 'POST') {
       const b = await readJson(req);
@@ -1023,7 +1023,7 @@ if (CFG.tls) {
 server.headersTimeout = 20000;
 server.requestTimeout = 300000;
 server.listen(CFG.port, '0.0.0.0', () => {
-  log(`Finance Console${DEMO ? ' (DEMO-MODUS)' : ''} laeuft auf ${CFG.tls ? 'https' : 'http'}://0.0.0.0:${CFG.port}  | Handel: ${CFG.trading ? 'AKTIV' : 'aus'} | Auto-Lock: ${CFG.autoLockMin} min | Netze: ${CFG.allowed.join(', ')}`);
+  log(`Kontolupe${DEMO ? ' (DEMO-MODUS)' : ''} laeuft auf ${CFG.tls ? 'https' : 'http'}://0.0.0.0:${CFG.port}  | Handel: ${CFG.trading ? 'AKTIV' : 'aus'} | Auto-Lock: ${CFG.autoLockMin} min | Netze: ${CFG.allowed.join(', ')}`);
   audit('server.start', { trading: CFG.trading });
 });
 

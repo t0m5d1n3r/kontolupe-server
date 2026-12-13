@@ -2,12 +2,12 @@
 
 <img src="app/public/icon.svg" width="72" alt="">
 
-# Finance Console
+# Kontolupe
 
 **Selbst gehostete Web-App für deine comdirect-Konten und dein Depot – verschlüsselt, mehrbenutzerfähig, ohne Abhängigkeiten.**
 
-[![CI](https://github.com/t0m5d1n3r/finance-console/actions/workflows/ci.yml/badge.svg)](https://github.com/t0m5d1n3r/finance-console/actions/workflows/ci.yml)
-[![Docker-Image](https://github.com/t0m5d1n3r/finance-console/actions/workflows/docker.yml/badge.svg)](https://github.com/t0m5d1n3r/finance-console/pkgs/container/finance-console)
+[![CI](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml)
+[![Docker-Image](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/docker.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server)
 [![Lizenz: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
 ![Plattformen](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-informational)
@@ -18,7 +18,10 @@
 
 </div>
 
-Die Finance Console läuft als einzelner, gehärteter Docker-Container in deinem Heimnetz. Sie nutzt die offizielle **comdirect REST API**, verwahrt deine Zugangsdaten in einem verschlüsselten Tresor und macht aus deinen Bankdaten Budgets, Prognosen, Abo-Warnungen, Steuerübersichten und Monatsberichte – ohne Cloud-Dienst, Tracker oder externe Bibliotheken.
+Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimnetz. Sie nutzt die offizielle **comdirect REST API**, verwahrt deine Zugangsdaten in einem verschlüsselten Tresor und macht aus deinen Bankdaten Budgets, Prognosen, Abo-Warnungen, Steuerübersichten und Monatsberichte – ohne Cloud-Dienst, Tracker oder externe Bibliotheken.
+
+> [!NOTE]
+> **Früher „Finance Console“.** Seit Version 1.1 heißt das Projekt Kontolupe – genau wie die [Kontolupe-App für Android](https://github.com/t0m5d1n3r/kontolupe), die Ihre comdirect-Konten direkt auf dem Handy zeigt. Sie nutzen noch die Finance Console? Siehe [Umstieg von der Finance Console](#umstieg-von-der-finance-console) – Ihre Daten bleiben erhalten.
 
 > [!IMPORTANT]
 > Unabhängiges Community-Projekt. **Keine Verbindung zur comdirect bank AG**, weder unterstützt noch geprüft von ihr. „comdirect“ ist eine Marke ihres Inhabers. Nutzung auf eigene Verantwortung.
@@ -76,10 +79,10 @@ Auf dem Host wird nichts außer Docker benötigt.
 ## Schnellstart
 
 ```bash
-mkdir finance-console && cd finance-console
-curl -fsSLO https://raw.githubusercontent.com/t0m5d1n3r/finance-console/main/compose.yml
+mkdir kontolupe && cd kontolupe
+curl -fsSLO https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/compose.yml
 docker compose up -d
-docker logs finance-console     # zeigt Einrichtungs-Code und Zertifikats-Fingerabdruck
+docker logs kontolupe     # zeigt Einrichtungs-Code und Zertifikats-Fingerabdruck
 ```
 
 Dann **`https://<docker-host>:8443`** öffnen, das selbstsignierte Zertifikat bestätigen (Fingerabdruck mit dem Log vergleichen) und die [Ersteinrichtung](#ersteinrichtung) durchlaufen.
@@ -88,10 +91,10 @@ Dann **`https://<docker-host>:8443`** öffnen, das selbstsignierte Zertifikat be
 <summary>Ohne Compose (<code>docker run</code>)</summary>
 
 ```bash
-docker run -d --name finance-console --restart unless-stopped \
+docker run -d --name kontolupe --restart unless-stopped \
   -p 8443:8443 -v finance-console-data:/data \
   --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true \
-  ghcr.io/t0m5d1n3r/finance-console:latest
+  ghcr.io/t0m5d1n3r/kontolupe-server:latest
 ```
 </details>
 
@@ -99,7 +102,7 @@ docker run -d --name finance-console --restart unless-stopped \
 <summary>Image selbst bauen</summary>
 
 ```bash
-git clone https://github.com/t0m5d1n3r/finance-console.git && cd finance-console
+git clone https://github.com/t0m5d1n3r/kontolupe-server.git && cd kontolupe-server
 docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 </details>
@@ -109,14 +112,14 @@ docker compose -f compose.yml -f compose.build.yml up -d --build
 Mit erfundenen Konten, Umsätzen und Depot, ganz ohne Bankzugang:
 
 ```bash
-docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/finance-console:latest
+docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/kontolupe-server:latest
 ```
 
 `https://localhost:8443` öffnen, den Einrichtungs-Code aus der Ausgabe eingeben, Passphrase wählen, auf **Verbinden** klicken – die Push-TAN wird simuliert.
 
 ## Ersteinrichtung
 
-1. App öffnen. Die Einrichtung fragt nach dem **Einrichtungs-Code** (`docker logs finance-console` oder Datei `setup-token` im Volume). Er schützt eine frische Installation vor Fremden im Netz.
+1. App öffnen. Die Einrichtung fragt nach dem **Einrichtungs-Code** (`docker logs kontolupe` oder Datei `setup-token` im Volume). Er schützt eine frische Installation vor Fremden im Netz.
 2. comdirect-**Client-ID, Client-Secret, Zugangsnummer und PIN** eingeben und eine **Master-Passphrase** (mind. 12 Zeichen) festlegen. Alles wird sofort damit verschlüsselt.
 3. Mit der Passphrase anmelden, **Verbinden** klicken und die Push-TAN in der comdirect-App freigeben.
 4. Optional: unter **Sicherheit → Benutzer** weitere Personen einladen, unter **Automatik** Paperless/Mail einrichten, unter **🎨 Design** das Aussehen wählen.
@@ -140,11 +143,11 @@ Alles ist optional. Eine `.env` neben die `compose.yml` legen ([Vorlage](.env.ex
 | `TLS` | `on` | `off` nur hinter einem HTTPS-Reverse-Proxy |
 | `TRUST_PROXY` | `false` | `X-Forwarded-For` auswerten (nur hinter vertrauenswürdigem Proxy) |
 | `TZ` | `Europe/Berlin` | Zeitzone |
-| `CONTAINER_NAME` | `finance-console` | Containername |
+| `CONTAINER_NAME` | `kontolupe` | Containername |
 | `RESTART_POLICY` | `unless-stopped` | Neustart-Verhalten |
 | `MEM_LIMIT` | `512m` | Speicherlimit |
 | `DATA_VOLUME` | `finance-console-data` | Name des Docker-Volumes |
-| `IMAGE` | `ghcr.io/t0m5d1n3r/finance-console:latest` | Image |
+| `IMAGE` | `ghcr.io/t0m5d1n3r/kontolupe-server:latest` | Image |
 
 In die `.env` gehören **keine** Zugangsdaten.
 
@@ -161,10 +164,22 @@ docker compose down -v                          # inklusive aller Daten entferne
 **Backup:** Das Volume `finance-console-data` enthält alles (verschlüsselter Tresor, verschlüsselte Einstellungen und Berichte, Protokoll, Zertifikat):
 
 ```bash
-docker run --rm -v finance-console-data:/data -v "$PWD":/backup alpine tar czf /backup/finance-console-backup.tgz -C /data .
+docker run --rm -v finance-console-data:/data -v "$PWD":/backup alpine tar czf /backup/kontolupe-backup.tgz -C /data .
 ```
 
 Ohne Passphrase ist das Backup wertlos – beides sicher aufbewahren.
+
+### Umstieg von der Finance Console
+
+Das Daten-Volume behält seinen alten Namen `finance-console-data`, es geht also nichts verloren. Nur Container- und Image-Name haben sich geändert:
+
+```bash
+docker compose down                                   # im alten Ordner, mit der alten compose.yml
+curl -fsSLO https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/compose.yml
+docker compose pull && docker compose up -d           # neuer Container „kontolupe“, gleiche Daten
+```
+
+Falls Sie in der `.env` `CONTAINER_NAME` oder `IMAGE` gesetzt haben, passen Sie diese ebenfalls an. Das alte Image `ghcr.io/t0m5d1n3r/finance-console` bekommt vorerst weiter dieselben Updates – wer später umsteigt, hat also keinen Nachteil.
 
 ## Sicherheit
 
@@ -191,7 +206,7 @@ comdirect bietet Privatkunden kostenlos Zugang zur REST API. Du beantragst ihn i
 <details>
 <summary><b>Warum warnt der Browser vor dem Zertifikat?</b></summary>
 
-Beim ersten Start erzeugt der Container ein selbstsigniertes Zertifikat. Fingerabdruck mit `docker logs finance-console` vergleichen und bestätigen, ein eigenes Zertifikat ins Volume legen oder einen Reverse-Proxy nutzen – siehe [docs/reverse-proxy.md](docs/reverse-proxy.md).
+Beim ersten Start erzeugt der Container ein selbstsigniertes Zertifikat. Fingerabdruck mit `docker logs kontolupe` vergleichen und bestätigen, ein eigenes Zertifikat ins Volume legen oder einen Reverse-Proxy nutzen – siehe [docs/reverse-proxy.md](docs/reverse-proxy.md).
 </details>
 
 <details>
@@ -203,7 +218,7 @@ Deine IP liegt nicht in `ALLOWED_NETWORKS`. Netz ergänzen (z. B. `100.64.0.0/10
 <details>
 <summary><b>Wo finde ich den Einrichtungs-Code wieder?</b></summary>
 
-`docker logs finance-console` oder `docker exec finance-console cat /data/setup-token`. Nach der Einrichtung verschwindet er.
+`docker logs kontolupe` oder `docker exec kontolupe cat /data/setup-token`. Nach der Einrichtung verschwindet er.
 </details>
 
 <details>
@@ -241,7 +256,7 @@ Nein. Steuerübersicht, Checkliste und Schätzungen sind Hilfen zum Sammeln von 
 Kein Build-Schritt, keine npm-Abhängigkeiten – nur **Node.js 22+**:
 
 ```bash
-git clone https://github.com/t0m5d1n3r/finance-console.git && cd finance-console
+git clone https://github.com/t0m5d1n3r/kontolupe-server.git && cd kontolupe-server
 DEMO_MODE=true TLS=off DATA_DIR=./data node app/server.mjs     # http://localhost:8443
 node --test "test/*.test.mjs"                                              # alle Tests
 node scripts/screenshots.mjs                                   # Screenshots neu erzeugen (Chrome/Edge nötig)
