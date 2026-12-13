@@ -2,13 +2,16 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.1.0] – 2026-12-13
+
+### Added
+- **12 languages**: German, English, French, Spanish, Italian, Dutch, Polish, Portuguese, Turkish, Russian, Ukrainian and Chinese (Simplified). The language is detected from the browser/system on first sign-in, saved per user and can be changed at any time (🌐 in the top bar and on the sign-in pages). Numbers and dates follow the chosen language; amounts stay in EUR.
+- Monthly report, tax package and e-mails in the user's language. PDFs use the built-in PDF font, so Polish, Turkish, Russian, Ukrainian and Chinese PDFs are produced in English; e-mails and the HTML report use the full language.
+- New logo (magnifier over a bar chart, as in the Android app) in the sidebar, on the sign-in pages, as favicon and app icon; web app manifest for "add to home screen".
 
 ### Changed
 - Renamed from "Finance Console" to **Kontolupe** (same name as the Kontolupe Android app). Repository: `t0m5d1n3r/kontolupe-server`, image: `ghcr.io/t0m5d1n3r/kontolupe-server`, container: `kontolupe`. The data volume keeps the name `finance-console-data`; the old image name keeps receiving updates for now.
-
-### Added
-- New logo (magnifier over a bar chart, as in the Android app) in the sidebar, on the sign-in pages, as favicon and app icon; web app manifest for "add to home screen".
+- German tax and legal terms (e.g. "Anlage KAP") stay in German in all languages, with a short explanation, because they refer to German forms.
 
 ## [1.0.0] – 2026-12-11
 

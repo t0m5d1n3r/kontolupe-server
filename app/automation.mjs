@@ -4,10 +4,20 @@ import { Pdf, COLORS } from './pdf.mjs';
 import { summarize, recurring, num, dateOf, counterparty, purpose, categorize, setOwnIbans, docType, docFileName, toCsv, UMBUCHUNG } from './public/shared.mjs';
 import { addMonths, monthEnd, monthLabel, budgetStatus, radar, goalStatus, taxSummary, fsaStatus, dividendCalendar, vorabpauschale, costSummary, TAX_GROUPS, txKey, checklistStatus, suggestProfile } from './public/insights.mjs';
 import { ensureNamed, uploadDocument } from './paperless.mjs';
+import { translatorFor, pdfLang } from './i18n-server.mjs';
 
-const eur = (n) => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' }));
-const pct = (n) => (n == null || !isFinite(n) ? '–' : (n >= 0 ? '+' : '') + n.toFixed(1).replace('.', ',') + ' %');
-const fmtD = (d) => String(d || '').split('-').reverse().join('.');
+// Sprache: ctx.tr (Übersetzer aus i18n-server, z. B. der Sprache des Besitzers); ohne = deutsch.
+// PDFs nur in Sprachen, die Helvetica/WinAnsi darstellen kann (siehe pdfLang), sonst Englisch.
+const pdfTr = (ctx) => translatorFor(pdfLang(ctx?.tr?.lang || 'de'));
+/** Zahlen-/Datumsformat passend zum Übersetzer */
+function fmt(tr) {
+  const loc = tr?.locale || 'de-DE';
+  const eur = (n) => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString(loc, { style: 'currency', currency: 'EUR' }));
+  const num1 = (n) => Number(n).toLocaleString(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const pct = (n) => (n == null || !isFinite(n) ? '–' : (n >= 0 ? '+' : '') + num1(n) + ' %');
+  const fmtD = (d) => { const s = String(d || ''); if (!/^\d{4}-\d\d-\d\d/.test(s)) return s; const [y, m, dd] = s.slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString(loc, { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }); };
+  return { eur, pct, num1, fmtD, loc };
+}
 const tz = () => process.env.TZ || 'Europe/Berlin';
 export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: tz() }).format(new Date());
 const clr = (n) => (n < 0 ? COLORS.RED : n > 0 ? COLORS.GREEN : COLORS.INK);
@@ -35,14 +45,16 @@ export async function buildMonthlyReport(cd, month, ctx) {
   const inMonth = (m) => tx.filter((t) => dateOf(t.bookingDate).slice(0, 7) === m && categorize(t, rules) !== UMBUCHUNG);
   const cur = summarize(inMonth(month), rules), prev = summarize(inMonth(addMonths(month, -1)), rules), ly = summarize(inMonth(addMonths(month, -12)), rules);
   const asOf = new Date(to + 'T12:00:00');
+  const tr = pdfTr(ctx); const T = tr.tx; const { eur, pct, num1, fmtD } = fmt(tr);
+  const mLabel = monthLabel(month, tr.locale);
 
-  const pdf = new Pdf({ title: `Monatsbericht ${monthLabel(month)}`, footer: `Kontolupe · Monatsbericht ${monthLabel(month)} · erstellt ${fmtD(today())}` });
-  pdf.h1(`Monatsbericht ${monthLabel(month)}`, `${accounts.length} Konto/Konten${positions.length ? ' · ' + positions.length + ' Depotpositionen' : ''} · Umbuchungen zwischen eigenen Konten sind herausgerechnet`);
+  const pdf = new Pdf({ tr, title: T(`Monatsbericht ${mLabel}`), footer: ['Kontolupe', T(`Monatsbericht ${mLabel}`), T(`erstellt ${fmtD(today())}`)].join(' · ') });
+  pdf.h1(T(`Monatsbericht ${mLabel}`), [T(`${accounts.length} Konto/Konten`), positions.length ? T(`${positions.length} Depotpositionen`) : null, T('Umbuchungen zwischen eigenen Konten sind herausgerechnet')].filter(Boolean).join(' · '));
   const rate = cur.in ? cur.net / cur.in * 100 : null;
   pdf.kpis([
-    { label: 'Eingänge', value: eur(cur.in), sub: `Vormonat ${eur(prev.in)}`, color: COLORS.GREEN },
-    { label: 'Ausgaben', value: eur(cur.out), sub: `Vormonat ${eur(prev.out)} · Vorjahr ${eur(ly.out)}`, color: COLORS.RED },
-    { label: 'Überschuss', value: eur(cur.net), sub: rate != null ? `Sparquote ${pct(rate)}` : '', color: clr(cur.net) },
+    { label: T('Eingänge'), value: eur(cur.in), sub: T(`Vormonat ${eur(prev.in)}`), color: COLORS.GREEN },
+    { label: T('Ausgaben'), value: eur(cur.out), sub: [T(`Vormonat ${eur(prev.out)}`), T(`Vorjahr ${eur(ly.out)}`)].join(' · '), color: COLORS.RED },
+    { label: T('Überschuss'), value: eur(cur.net), sub: rate != null ? T(`Sparquote ${pct(rate)}`) : '', color: clr(cur.net) },
   ]);
   const cash = accounts.reduce((s, a) => s + (num(a.balanceEUR) ?? num(a.balance) ?? 0), 0);
   const depot = positions.reduce((s, p) => s + (num(p.currentValue) || 0), 0);
@@ -50,62 +62,66 @@ export async function buildMonthlyReport(cd, month, ctx) {
   const wealthEnd = hEnd ? hEnd.cash + hEnd.depot : cash + depot;
   const wealthStart = hStart ? hStart.cash + hStart.depot : null;
   pdf.kpis([
-    { label: 'Vermögen' + (hEnd ? ` (${fmtD(hEnd.d)})` : ' (heute)'), value: eur(wealthEnd), sub: wealthStart != null ? `Veränderung im Monat ${eur(wealthEnd - wealthStart)}` : 'Verlauf: Übersicht regelmäßig öffnen' },
-    { label: 'Konten (heute)', value: eur(cash) },
-    { label: 'Depot (heute)', value: eur(depot), sub: positions.length ? `G/V gesamt ${eur(positions.reduce((s, p) => s + (num(p.profitLossPurchaseAbs) || 0), 0))}` : '' },
+    { label: hEnd ? T(`Vermögen (${fmtD(hEnd.d)})`) : T('Vermögen (heute)'), value: eur(wealthEnd), sub: wealthStart != null ? T(`Veränderung im Monat ${eur(wealthEnd - wealthStart)}`) : T('Verlauf: Übersicht regelmäßig öffnen') },
+    { label: T('Konten (heute)'), value: eur(cash) },
+    { label: T('Depot (heute)'), value: eur(depot), sub: positions.length ? T(`G/V gesamt ${eur(positions.reduce((s, p) => s + (num(p.profitLossPurchaseAbs) || 0), 0))}`) : '' },
   ]);
 
-  pdf.h2('Einnahmen und Ausgaben der letzten 12 Monate');
+  pdf.h2(T('Einnahmen und Ausgaben der letzten 12 Monate'));
   const months = []; for (let i = -11; i <= 0; i++) months.push(addMonths(month, i));
   const all = summarize(tx.filter((t) => categorize(t, rules) !== UMBUCHUNG), rules);
   pdf.columns(months.map((m) => { const x = all.months.find((y) => y.month === m) || { in: 0, out: 0 }; return { label: m.slice(5) + '/' + m.slice(2, 4), a: x.in, b: -x.out }; }));
-  pdf.p('Grün = Eingänge, Rot = Ausgaben.', { size: 8 });
+  pdf.p(T('Grün = Eingänge, Rot = Ausgaben.'), { size: 8 });
 
-  pdf.h2('Ausgaben nach Kategorie');
+  pdf.h2(T('Ausgaben nach Kategorie'));
   const outCats = cur.categories.filter((c) => c.sum < 0).slice(0, 14);
   const prevMap = Object.fromEntries(prev.categories.map((c) => [c.cat, c.sum]));
-  pdf.table([{ label: 'Kategorie', w: 4 }, { label: 'Anzahl', w: 1, align: 'r' }, { label: monthLabel(month), w: 2, align: 'r' }, { label: 'Vormonat', w: 2, align: 'r' }, { label: 'Veränderung', w: 1.6, align: 'r' }],
-    outCats.map((c) => { const p = prevMap[c.cat] || 0; const ch = p ? (c.sum / p - 1) * 100 : null; return [c.cat, String(c.count), eur(c.sum), eur(p), { text: pct(ch), color: ch == null ? COLORS.MUTED : ch > 10 ? COLORS.RED : ch < -10 ? COLORS.GREEN : COLORS.INK }]; }),
-    { total: ['Summe', '', eur(cur.out), eur(prev.out), ''] });
+  pdf.table([{ label: T('Kategorie'), w: 4 }, { label: T('Anzahl'), w: 1, align: 'r' }, { label: mLabel, w: 2, align: 'r' }, { label: T('Vormonat'), w: 2, align: 'r' }, { label: T('Veränderung'), w: 1.6, align: 'r' }],
+    outCats.map((c) => { const p = prevMap[c.cat] || 0; const ch = p ? (c.sum / p - 1) * 100 : null; return [T(c.cat), String(c.count), eur(c.sum), eur(p), { text: pct(ch), color: ch == null ? COLORS.MUTED : ch > 10 ? COLORS.RED : ch < -10 ? COLORS.GREEN : COLORS.INK }]; }),
+    { total: [T('Summe'), '', eur(cur.out), eur(prev.out), ''] });
 
   const budgets = settings.budgets || {};
   if (Object.keys(budgets).length) {
-    pdf.h2('Budgets');
+    pdf.h2(T('Budgets'));
     const st = budgetStatus(tx, rules, budgets, asOf).filter((b) => b.limit);
     const col = { green: COLORS.GREEN, yellow: COLORS.YELLOW, red: COLORS.RED };
-    pdf.bars(st.map((b) => ({ label: `${b.cat} (${eur(b.cur)} von ${eur(b.limit)})`, value: Math.min(b.cur, b.limit * 1.5), text: Math.round(b.used * 100) + ' %', color: col[b.level], textColor: col[b.level] })), { max: Math.max(...st.map((b) => Math.max(b.limit, Math.min(b.cur, b.limit * 1.5)))) });
+    pdf.bars(st.map((b) => ({ label: T(b.cat) + ' (' + T(`${eur(b.cur)} von ${eur(b.limit)}`) + ')', value: Math.min(b.cur, b.limit * 1.5), text: Math.round(b.used * 100) + ' %', color: col[b.level], textColor: col[b.level] })), { max: Math.max(...st.map((b) => Math.max(b.limit, Math.min(b.cur, b.limit * 1.5)))) });
   }
 
   const rec = recurring(tx);
-  pdf.h2('Wiederkehrende Zahlungen und Abo-Radar');
-  pdf.p(`${rec.length} wiederkehrende Zahlungen erkannt, zusammen ${eur(rec.reduce((s, r) => s + r.perMonth, 0))} pro Monat.`, { color: COLORS.INK });
-  const alerts = radar(tx, asOf).filter((a) => a.date >= addMonths(month, -1) + '-01');
-  if (alerts.length) pdf.table([{ label: 'Hinweis', w: 7 }, { label: 'Empfänger', w: 3 }], alerts.slice(0, 15).map((a) => [{ text: a.text, color: a.level === 'warn' ? COLORS.RED : COLORS.INK }, a.name]));
-  else pdf.p('Keine Auffälligkeiten (Preiserhöhungen, Doppelabbuchungen, neue Lastschriften).');
+  pdf.h2(T('Wiederkehrende Zahlungen und Abo-Radar'));
+  pdf.p(T(`${rec.length} wiederkehrende Zahlungen erkannt, zusammen ${eur(rec.reduce((s, r) => s + r.perMonth, 0))} pro Monat.`), { color: COLORS.INK });
+  const alerts = radar(tx, asOf, tr.locale).filter((a) => a.date >= addMonths(month, -1) + '-01');
+  if (alerts.length) pdf.table([{ label: T('Hinweis'), w: 7 }, { label: T('Empfänger'), w: 3 }], alerts.slice(0, 15).map((a) => [{ text: T(a.text), color: a.level === 'warn' ? COLORS.RED : COLORS.INK }, a.name]));
+  else pdf.p(T('Keine Auffälligkeiten (Preiserhöhungen, Doppelabbuchungen, neue Lastschriften).'));
 
-  pdf.h2('Größte Ausgaben im Monat');
+  pdf.h2(T('Größte Ausgaben im Monat'));
   const big = inMonth(month).filter((t) => (num(t.amount) || 0) < 0).sort((a, b) => num(a.amount) - num(b.amount)).slice(0, 10);
-  pdf.table([{ label: 'Datum', w: 1.3 }, { label: 'Empfänger', w: 3.2 }, { label: 'Verwendungszweck', w: 4 }, { label: 'Betrag', w: 1.6, align: 'r' }],
+  pdf.table([{ label: T('Datum'), w: 1.3 }, { label: T('Empfänger'), w: 3.2 }, { label: T('Verwendungszweck'), w: 4 }, { label: T('Betrag'), w: 1.6, align: 'r' }],
     big.map((t) => [fmtD(dateOf(t.bookingDate)), counterparty(t).name || '–', purpose(t), { text: eur(num(t.amount)), color: COLORS.RED }]));
 
   if (positions.length) {
-    pdf.h2('Depot');
+    pdf.h2(T('Depot'));
     const top = [...positions].sort((a, b) => (num(b.currentValue) || 0) - (num(a.currentValue) || 0)).slice(0, 12);
-    pdf.table([{ label: 'Wertpapier', w: 5 }, { label: 'Wert', w: 2, align: 'r' }, { label: 'G/V', w: 2, align: 'r' }, { label: 'Anteil', w: 1.2, align: 'r' }],
-      top.map((p) => { const v = num(p.currentValue) || 0, g = num(p.profitLossPurchaseAbs) || 0; return [p.instrument?.name || p.wkn, eur(v), { text: eur(g), color: clr(g) }, (depot ? v / depot * 100 : 0).toFixed(1).replace('.', ',') + ' %']; }));
+    pdf.table([{ label: T('Wertpapier'), w: 5 }, { label: T('Wert'), w: 2, align: 'r' }, { label: T('G/V'), w: 2, align: 'r' }, { label: T('Anteil'), w: 1.2, align: 'r' }],
+      top.map((p) => { const v = num(p.currentValue) || 0, g = num(p.profitLossPurchaseAbs) || 0; return [p.instrument?.name || p.wkn, eur(v), { text: eur(g), color: clr(g) }, num1(depot ? v / depot * 100 : 0) + ' %']; }));
     const div = dividendCalendar(tx, rules, asOf);
     const inc = div.received.filter((x) => x.d.slice(0, 7) === month);
-    pdf.p(`Kapitalerträge im Monat: ${eur(inc.reduce((s, x) => s + x.a, 0))} · letzte 12 Monate: ${eur(div.last12)}.`, { color: COLORS.INK });
+    pdf.p(T(`Kapitalerträge im Monat: ${eur(inc.reduce((s, x) => s + x.a, 0))} · letzte 12 Monate: ${eur(div.last12)}.`), { color: COLORS.INK });
   }
 
   const goals = settings.goals || [];
   if (goals.length) {
-    pdf.h2('Sparziele');
+    pdf.h2(T('Sparziele'));
     const bal = Object.fromEntries(accounts.map((a) => [a.accountId, num(a.balance) || 0]));
-    pdf.bars(goals.map((g) => { const s = goalStatus(g, bal, asOf); return { label: `${g.name}: ${eur(s.current)} von ${eur(s.target)}${s.perMonth ? ' · nötig ' + eur(s.perMonth) + '/Monat' : ''}`, value: s.pct, text: Math.round(s.pct * 100) + ' %', color: s.done ? COLORS.GREEN : COLORS.BLUE }; }), { max: 1 });
+    pdf.bars(goals.map((g) => {
+      const s = goalStatus(g, bal, asOf);
+      const label = g.name + ': ' + T(`${eur(s.current)} von ${eur(s.target)}`) + (s.perMonth ? ' · ' + T(`nötig ${eur(s.perMonth)}/Monat`) : '');
+      return { label, value: s.pct, text: Math.round(s.pct * 100) + ' %', color: s.done ? COLORS.GREEN : COLORS.BLUE };
+    }), { max: 1 });
   }
   pdf.space(6);
-  pdf.p('Automatisch erstellt aus den comdirect-Daten. Kategorien, Abo-Erkennung und Hinweise beruhen auf Regeln und sind ohne Gewähr.', { size: 7.5 });
+  pdf.p(T('Automatisch erstellt aus den comdirect-Daten. Kategorien, Abo-Erkennung und Hinweise beruhen auf Regeln und sind ohne Gewähr.'), { size: 7.5 });
   return { pdf: pdf.buffer(), summary: { in: cur.in, out: cur.out, net: cur.net, alerts: alerts.length } };
 }
 
@@ -121,32 +137,34 @@ export async function buildTaxPack(cd, year, ctx, { withDocs = true } = {}) {
   const positions = await loadPositions(cd);
   const fsa = fsaStatus(tx, rules, y, Number(settings.tax?.fsa) || 1000);
   const files = [];
+  // Steuer-Paket (PDF und LIESMICH) in einer Sprache, die das PDF darstellen kann; CSV bleibt deutsch (Datenformat)
+  const tr = pdfTr(ctx); const T = tr.tx; const { eur, fmtD } = fmt(tr);
 
-  const pdf = new Pdf({ title: `Steuer-Übersicht ${y}`, footer: `Kontolupe · Steuer-Übersicht ${y} · erstellt ${fmtD(today())} · ohne Gewähr, keine Steuerberatung` });
-  pdf.h1(`Steuer-Übersicht ${y}`, `Vorsortierte Zahlungen aus ${accounts.length} Konto/Konten – Grundlage für dich oder deinen Steuerberater`);
-  pdf.p('Diese Übersicht ersetzt keine Belege. Maßgeblich sind Rechnungen, Zuwendungsbestätigungen und die Jahressteuerbescheinigung der comdirect. Die Zuordnung erfolgt automatisch über Stichwörter und Kategorien – bitte prüfen.');
-  pdf.table([{ label: 'Bereich', w: 4.2 }, { label: 'Formular', w: 2.8 }, { label: 'Anzahl', w: 1, align: 'r' }, { label: 'Summe', w: 2, align: 'r' }],
-    groups.map((g) => [g.label, g.anlage || '', String(g.items.length), { text: eur(g.sum), color: g.items.length ? COLORS.INK : COLORS.MUTED }]));
+  const pdf = new Pdf({ tr, title: T(`Steuer-Übersicht ${y}`), footer: ['Kontolupe', T(`Steuer-Übersicht ${y}`), T(`erstellt ${fmtD(today())}`), T('ohne Gewähr, keine Steuerberatung')].join(' · ') });
+  pdf.h1(T(`Steuer-Übersicht ${y}`), T(`Vorsortierte Zahlungen aus ${accounts.length} Konto/Konten – Grundlage für dich oder deinen Steuerberater`));
+  pdf.p(T('Diese Übersicht ersetzt keine Belege. Maßgeblich sind Rechnungen, Zuwendungsbestätigungen und die Jahressteuerbescheinigung der comdirect. Die Zuordnung erfolgt automatisch über Stichwörter und Kategorien – bitte prüfen.'));
+  pdf.table([{ label: T('Bereich'), w: 4.2 }, { label: T('Formular'), w: 2.8 }, { label: T('Anzahl'), w: 1, align: 'r' }, { label: T('Summe'), w: 2, align: 'r' }],
+    groups.map((g) => [T(g.label), T(g.anlage || ''), String(g.items.length), { text: eur(g.sum), color: g.items.length ? COLORS.INK : COLORS.MUTED }]));
   // Beleg-Checkliste: Profil aus den Einstellungen (sonst Vorschlag aus den Bankdaten), Stand des Jahres
   const prof = { ...suggestProfile(groups), ...(settings.tax?.profile || {}) };
   const cl = checklistStatus(groups, prof, settings.tax?.check?.[y] || {});
-  pdf.h2(`Beleg-Checkliste ${y} – ${cl.done} von ${cl.total} erledigt`);
-  pdf.p('Welche Belege für die Erklärung gebraucht werden. „Bankdaten“ zeigt, wo passende Zahlungen gefunden wurden.', { size: 8.5 });
-  pdf.table([{ label: 'Bereich', w: 2.3 }, { label: 'Beleg', w: 5.2 }, { label: 'Stand', w: 1.4 }, { label: 'Bankdaten', w: 2 }],
-    cl.items.filter((i) => i.relevant && i.state !== 'na').map((i) => [i.sec, i.label, { text: i.state === 'done' ? 'erledigt' : 'offen', color: i.state === 'done' ? COLORS.GREEN : COLORS.INK }, i.hits ? `${i.hits} × · ${eur(i.sum)}` : '']));
-  pdf.h2('Kapitalerträge und Freistellungsauftrag');
+  pdf.h2(T(`Beleg-Checkliste ${y} – ${cl.done} von ${cl.total} erledigt`));
+  pdf.p(T('Welche Belege für die Erklärung gebraucht werden. „Bankdaten“ zeigt, wo passende Zahlungen gefunden wurden.'), { size: 8.5 });
+  pdf.table([{ label: T('Bereich'), w: 2.3 }, { label: T('Beleg'), w: 5.2 }, { label: T('Stand'), w: 1.4 }, { label: T('Bankdaten'), w: 2 }],
+    cl.items.filter((i) => i.relevant && i.state !== 'na').map((i) => [T(i.sec), T(i.label), { text: i.state === 'done' ? T('erledigt') : T('offen'), color: i.state === 'done' ? COLORS.GREEN : COLORS.INK }, i.hits ? `${i.hits} × · ${eur(i.sum)}` : '']));
+  pdf.h2(T('Kapitalerträge und Freistellungsauftrag'));
   pdf.kpis([
-    { label: 'Zinsen/Dividenden (Gutschriften)', value: eur(fsa.income) },
-    { label: 'Freistellungsauftrag', value: eur(fsa.fsa), sub: fsa.exceeded ? 'ausgeschöpft' : `rechnerisch frei: ${eur(fsa.rest)}` },
-    { label: 'Fonds/ETF-Positionen', value: String(positions.filter((p) => /etf|fonds|fund|ishares|xtrackers|vanguard|amundi/i.test(p.instrument?.name || '')).length), sub: 'Vorabpauschale: siehe Steuerbescheinigung' },
+    { label: T('Zinsen/Dividenden (Gutschriften)'), value: eur(fsa.income) },
+    { label: T('Freistellungsauftrag'), value: eur(fsa.fsa), sub: fsa.exceeded ? T('ausgeschöpft') : T(`rechnerisch frei: ${eur(fsa.rest)}`) },
+    { label: T('Fonds/ETF-Positionen'), value: String(positions.filter((p) => /etf|fonds|fund|ishares|xtrackers|vanguard|amundi/i.test(p.instrument?.name || '')).length), sub: T('Vorabpauschale: siehe Steuerbescheinigung') },
   ]);
   for (const g of groups) {
     if (!g.items.length) continue;
-    pdf.h2(g.label);
-    if (g.hint) pdf.p(g.hint, { size: 8.5 });
-    pdf.table([{ label: 'Datum', w: 1.3 }, { label: 'Empfänger/Auftraggeber', w: 3 }, { label: 'Verwendungszweck', w: 4.4 }, { label: 'Betrag', w: 1.6, align: 'r' }],
+    pdf.h2(T(g.label));
+    if (g.hint) pdf.p(T(g.hint), { size: 8.5 });
+    pdf.table([{ label: T('Datum'), w: 1.3 }, { label: T('Empfänger/Auftraggeber'), w: 3 }, { label: T('Verwendungszweck'), w: 4.4 }, { label: T('Betrag'), w: 1.6, align: 'r' }],
       g.items.sort((a, b) => dateOf(a.bookingDate).localeCompare(dateOf(b.bookingDate))).map((t) => [fmtD(dateOf(t.bookingDate)), counterparty(t).name || '–', purpose(t), { text: eur(num(t.amount)), color: clr(num(t.amount)) }]),
-      { total: ['Summe', '', '', eur(g.sum)] });
+      { total: [T('Summe'), '', '', eur(g.sum)] });
   }
   files.push({ name: `steuer_${y}/Steuer-Uebersicht_${y}.pdf`, data: pdf.buffer() });
 
@@ -171,13 +189,15 @@ export async function buildTaxPack(cd, year, ctx, { withDocs = true } = {}) {
       docs++;
     }
   }
+  // LIESMICH: Zeilen ohne führendes „- “ übersetzen (Aufzählungszeichen bleibt davor)
+  const li = (s) => '- ' + T(s);
   files.push({ name: `steuer_${y}/LIESMICH.txt`, data: [
-    `Steuer-Paket ${y} – erstellt ${fmtD(today())} mit Kontolupe`, '',
-    'Inhalt:', `- Steuer-Uebersicht_${y}.pdf: vorsortierte Zahlungen nach steuerlichen Bereichen`, `- Zahlungen_${y}.csv: dieselben Zahlungen als Tabelle (Excel)`,
-    `- postbox/: ${docs} steuerrelevante Dokumente aus der comdirect-Postbox (Abrechnungen, Gutschriften, Steuerbescheinigung, Ex-post-Kosteninformation)`, '',
-    'Hinweise:', '- Die Zuordnung erfolgt automatisch und ersetzt keine Prüfung.', '- Die Beleg-Checkliste in der PDF zeigt, welche Belege noch fehlen (Stand aus der App).', '- Rechnungen (z. B. Handwerker) und Spendenquittungen liegen nicht bei der Bank – bitte ergänzen.',
-    '- Die Jahressteuerbescheinigung erscheint meist im Februar/März des Folgejahres. Fehlt sie, Paket später erneut erzeugen.',
-    failed ? `- ${failed} Dokument(e) konnten nicht abgerufen werden.` : '',
+    T(`Steuer-Paket ${y} – erstellt ${fmtD(today())} mit Kontolupe`), '',
+    T('Inhalt:'), li(`Steuer-Uebersicht_${y}.pdf: vorsortierte Zahlungen nach steuerlichen Bereichen`), li(`Zahlungen_${y}.csv: dieselben Zahlungen als Tabelle (Excel)`),
+    li(`postbox/: ${docs} steuerrelevante Dokumente aus der comdirect-Postbox (Abrechnungen, Gutschriften, Steuerbescheinigung, Ex-post-Kosteninformation)`), '',
+    T('Hinweise:'), li('Die Zuordnung erfolgt automatisch und ersetzt keine Prüfung.'), li('Die Beleg-Checkliste in der PDF zeigt, welche Belege noch fehlen (Stand aus der App).'), li('Rechnungen (z. B. Handwerker) und Spendenquittungen liegen nicht bei der Bank – bitte ergänzen.'),
+    li('Die Jahressteuerbescheinigung erscheint meist im Februar/März des Folgejahres. Fehlt sie, Paket später erneut erzeugen.'),
+    failed ? li(`${failed} Dokument(e) konnten nicht abgerufen werden.`) : '',
   ].join('\r\n') });
   return { files, info: { groups: groups.map((g) => ({ id: g.id, label: g.label, count: g.items.length, sum: g.sum })), docs, failed, fsa } };
 }

@@ -15,7 +15,13 @@ const amount = (t) => num(t.amount) ?? 0;
 export const txDate = (t, today = iso(new Date())) => dateOf(t.bookingDate || t.valutaDate) || (t.bookingStatus === 'NOTBOOKED' ? today : '');
 const hay = (t) => `${counterparty(t).name} ${purpose(t)} ${t.transactionType?.text || ''}`.toLowerCase();
 export const MONTHS_DE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-export const monthLabel = (mk) => `${MONTHS_DE[Number(mk.slice(5, 7)) - 1]} ${mk.slice(0, 4)}`;
+/** „Januar 2026“ – mit locale (z. B. 'en-GB') in der Sprache des Benutzers; ohne Angabe deutsch. */
+export const monthLabel = (mk, locale = 'de-DE') => {
+  const y = Number(mk.slice(0, 4)), m = Number(mk.slice(5, 7));
+  if (!y || !m) return String(mk || '');
+  try { return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, 15)); }
+  catch { return `${MONTHS_DE[m - 1]} ${y}`; }
+};
 
 /** Stabiler Schluessel eines Umsatzes (fuer Notizen/Tags). */
 export function txKey(t) {
@@ -50,8 +56,9 @@ export function budgetStatus(tx, rules, budgets = {}, today = new Date()) {
 }
 
 // ---------------- Abo- und Vertrags-Radar ----------------
-export function radar(tx, today = new Date()) {
+export function radar(tx, today = new Date(), locale = 'de-DE') {
   const t0 = iso(today); const ago = (d) => daysBetween(d, t0);
+  const eur = (n) => eurL(n, locale), fmtD = (d) => fmtDL(d, locale), p1 = (n) => n1(n, locale);
   const alerts = [];
   const rec = recurring(tx);
   for (const r of rec) {
@@ -67,7 +74,7 @@ export function radar(tx, today = new Date()) {
     if (!fixed) { if (ago(h[0].d) <= 100) alerts.push({ type: 'new', level: 'info', name: r.name, key: r.key, date: h[0].d, text: `Neue wiederkehrende Zahlung (${r.interval}, ca. ${eur(r.amount)}) seit ${fmtD(h[0].d)}` }); continue; }
     const changed = h[j].d;
     if (before && last.a > before * 1.02 && last.a - before >= 0.5 && ago(changed) <= 120) {
-      alerts.push({ type: 'price', level: 'warn', name: r.name, key: r.key, date: changed, text: `Preiserhöhung: ${eur(before)} → ${eur(last.a)} (+${((last.a / before - 1) * 100).toFixed(1).replace('.', ',')} %, ≈ ${eur((last.a - before) * perYear)} pro Jahr mehr)` });
+      alerts.push({ type: 'price', level: 'warn', name: r.name, key: r.key, date: changed, text: `Preiserhöhung: ${eur(before)} → ${eur(last.a)} (+${p1((last.a / before - 1) * 100)} %, ≈ ${eur((last.a - before) * perYear)} pro Jahr mehr)` });
     }
     if (before && last.a < before * 0.98 && before - last.a >= 0.5 && ago(changed) <= 120) {
       alerts.push({ type: 'cheaper', level: 'info', name: r.name, key: r.key, date: changed, text: `Günstiger geworden: ${eur(before)} → ${eur(last.a)}` });
@@ -98,8 +105,15 @@ export function radar(tx, today = new Date()) {
   const order = { double: 0, price: 1, creditor: 2, missing: 3, new: 4, cheaper: 5 };
   return alerts.sort((a, b) => order[a.type] - order[b.type] || b.date.localeCompare(a.date));
 }
-const eur = (n) => Number(n || 0).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-const fmtD = (d) => String(d || '').split('-').reverse().join('.');
+// Zahlen/Datum in Hinweistexten: Gebietsschema optional (Browser: Sprache des Benutzers, Server: Bericht)
+const eurL = (n, locale = 'de-DE') => Number(n || 0).toLocaleString(locale, { style: 'currency', currency: 'EUR' });
+const n1 = (n, locale = 'de-DE') => Number(n || 0).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtDL = (d, locale = 'de-DE') => {
+  const s = String(d || ''); if (!/^\d{4}-\d\d-\d\d/.test(s)) return s;
+  const [y, m, dd] = s.slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString(locale, { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+};
+const eur = (n) => eurL(n);
 
 // ---------------- Kontostand-Prognose ----------------
 /** Erwarteter Kontostand am Monatsende: Saldo + bekannte wiederkehrende Ein-/Ausgaenge + durchschnittliche variable Ausgaben. */
@@ -331,7 +345,8 @@ export function autoType(p) {
   return 'Sonstige';
 }
 /** Aufteilung nach Art, Region, Branche (Branche nur manuell bzw. "breit gestreut" fuer Fonds) + Umschicht-Hinweise. */
-export function allocation(positions, posMeta = {}, targets = {}) {
+export function allocation(positions, posMeta = {}, targets = {}, locale = 'de-DE') {
+  const eur = (n) => eurL(n, locale), p1 = (n) => n1(n, locale);
   const total = positions.reduce((s, p) => s + (num(p.currentValue) || 0), 0) || 0;
   const rows = positions.map((p) => {
     const isin = p.instrument?.isin || p.wkn || ''; const m = posMeta[isin] || {};
@@ -344,9 +359,11 @@ export function allocation(positions, posMeta = {}, targets = {}) {
   if (tgtSum > 0) {
     for (const [reg, tp] of Object.entries(targets)) {
       const act = region.find((x) => x.label === reg)?.pct || 0; const diff = Number(tp) - act;
-      if (Math.abs(diff) >= 5) hints.push({ region: reg, target: Number(tp), actual: act, diffPct: diff, diffEur: diff / 100 * total, text: `${reg}: Ziel ${Number(tp).toFixed(0)} %, aktuell ${act.toFixed(1).replace('.', ',')} % → ${diff > 0 ? 'ca. ' + eur(diff / 100 * total) + ' zukaufen' : 'ca. ' + eur(-diff / 100 * total) + ' zu viel'} (oder Sparplan anpassen)` });
+      if (Math.abs(diff) >= 5) hints.push({ region: reg, target: Number(tp), actual: act, diffPct: diff, diffEur: diff / 100 * total, text: diff > 0
+        ? `${reg}: Ziel ${Number(tp).toFixed(0)} %, aktuell ${p1(act)} % → ca. ${eur(diff / 100 * total)} zukaufen (oder Sparplan anpassen)`
+        : `${reg}: Ziel ${Number(tp).toFixed(0)} %, aktuell ${p1(act)} % → ca. ${eur(-diff / 100 * total)} zu viel (oder Sparplan anpassen)` });
     }
-    for (const r of region) if (!(r.label in targets) && r.pct >= 5) hints.push({ region: r.label, target: 0, actual: r.pct, diffPct: -r.pct, diffEur: -r.v, text: `${r.label}: kein Ziel festgelegt, aktuell ${r.pct.toFixed(1).replace('.', ',')} %` });
+    for (const r of region) if (!(r.label in targets) && r.pct >= 5) hints.push({ region: r.label, target: 0, actual: r.pct, diffPct: -r.pct, diffEur: -r.v, text: `${r.label}: kein Ziel festgelegt, aktuell ${p1(r.pct)} %` });
   }
   return { total, rows, type: by('type'), region, sector: by('sector'), hints, tgtSum };
 }

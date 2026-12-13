@@ -50,6 +50,7 @@ Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimn
 | **Mehrbenutzer** | Rollen Besitzer, Mitglied, Nur lesen; Einladungs-Codes, eigene Passphrase je Person; Übersicht aller Anmeldungen und Sitzungen |
 | **Design** | 19 Farbthemes (hell/dunkel/automatisch) und 10 Stile (z. B. Corporate, Glas, Neumorph, Cyberpunk, Terminal, Hoher Kontrast) |
 | **API-Explorer** | Lesender Zugriff auf alle unterstützten comdirect-Endpunkte als JSON |
+| **Sprachen** | 12 Sprachen (u. a. Englisch, Französisch, Spanisch, Türkisch, Russisch, Ukrainisch, Chinesisch), automatisch aus der Browsersprache erkannt, je Benutzer gespeichert und jederzeit umschaltbar; Berichte und Mails in der Sprache des Benutzers |
 
 ## Screenshots
 

@@ -18,7 +18,8 @@ function toCsvOrJson(cols, rows, fmt) {
  * opts: { from, to, format: 'csv-de'|'csv-intl'|'json', accounts: [ids]|'all'|[], accountTx, depotTx, positions, orders,
  *         documents, docsNoAds, history, report }
  */
-export async function buildExport(cd, opts, { rules, history, onProgress = () => {} }) {
+// tr: Übersetzer für den HTML-Bericht (UTF-8, volle Sprache); ohne = deutsch. Dateinamen und CSV bleiben deutsch.
+export async function buildExport(cd, opts, { rules, history, onProgress = () => {}, tr }) {
   const { from, to } = opts;
   const ext = opts.format === 'json' ? 'json' : 'csv';
   const files = [];
@@ -42,7 +43,7 @@ export async function buildExport(cd, opts, { rules, history, onProgress = () =>
     const depots = await F.fetchDepots(cd);
     for (const d of depots) {
       const id = safe(d.depotDisplayId || d.depotId);
-      const dep = { label: 'Depot ' + (d.depotDisplayId || ''), positions: [], tx: [], orders: [] };
+      const dep = { label: `Depot ${d.depotDisplayId || ''}`.trim(), positions: [], tx: [], orders: [] };
       if (opts.positions || opts.report) {
         onProgress('Depotbestand ' + id);
         dep.positions = await F.fetchPositions(cd, d.depotId);
@@ -80,34 +81,56 @@ export async function buildExport(cd, opts, { rules, history, onProgress = () =>
     }
   }
 
-  if (opts.report) files.unshift({ name: 'bericht.html', data: reportHtml(opts, rep) });
+  if (opts.report) files.unshift({ name: 'bericht.html', data: reportHtml(opts, rep, tr) });
   return { files, rep };
 }
 
-function reportHtml(opts, rep) {
-  const period = `${fmtDate(opts.from) || 'Beginn'} – ${fmtDate(opts.to) || 'heute'}`;
+function reportHtml(opts, rep, tr) {
+  tr ||= { tx: (s) => s, locale: 'de-DE', lang: 'de' };
+  const T = (s) => esc(tr.tx(s));
+  const eur = (n) => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString(tr.locale, { style: 'currency', currency: 'EUR' }));
+  const fd = (d) => fmtDate(d, tr.locale);
+  const period = (fd(opts.from) || tr.tx('Beginn')) + ' – ' + (fd(opts.to) || tr.tx('heute'));
+  const row = (cells, tag = 'td') => '<tr>' + cells.map(([v, cls]) => '<' + tag + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</' + tag + '>').join('') + '</tr>';
   const sec = [];
   for (const a of rep.accounts) {
     const s = a.sum;
-    sec.push(`<h2>${esc(a.label)}</h2><p class="m">${esc(a.iban || '')} · aktueller Saldo ${eur(a.balance)}</p>
-<table class="k"><tr><td>Eingänge</td><td class="r p">${eur(s.in)}</td></tr><tr><td>Ausgänge</td><td class="r n">${eur(s.out)}</td></tr><tr><th>Saldo im Zeitraum</th><th class="r">${eur(s.net)}</th></tr><tr><td>Anzahl Buchungen</td><td class="r">${s.count}</td></tr></table>
-<h3>Monate</h3><table><tr><th>Monat</th><th class="r">Eingänge</th><th class="r">Ausgänge</th><th class="r">Saldo</th></tr>${s.months.map((m) => `<tr><td>${esc(m.month)}</td><td class="r">${eur(m.in)}</td><td class="r">${eur(m.out)}</td><td class="r">${eur(m.in + m.out)}</td></tr>`).join('')}</table>
-<h3>Kategorien</h3><table><tr><th>Kategorie</th><th class="r">Anzahl</th><th class="r">Summe</th></tr>${s.categories.map((c) => `<tr><td>${esc(c.cat)}</td><td class="r">${c.count}</td><td class="r">${eur(c.sum)}</td></tr>`).join('')}</table>
-${a.rec.length ? `<h3>Wiederkehrende Zahlungen</h3><table><tr><th>Empfänger</th><th>Rhythmus</th><th class="r">Betrag</th><th class="r">pro Monat</th><th>zuletzt</th></tr>${a.rec.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.interval}</td><td class="r">${eur(r.amount)}</td><td class="r">${eur(r.perMonth)}</td><td>${fmtDate(r.last)}</td></tr>`).join('')}<tr><th colspan="3">Summe pro Monat</th><th class="r">${eur(a.rec.reduce((x, r) => x + r.perMonth, 0))}</th><th></th></tr></table>` : ''}`);
+    const saldo = T(`aktueller Saldo ${eur(a.balance)}`);
+    let h = `<h2>${esc(a.label)}</h2><p class="m">${esc(a.iban || '')} · ${saldo}</p>`;
+    h += '<table class="k">' + row([[T('Eingänge')], [eur(s.in), 'r p']]) + row([[T('Ausgänge')], [eur(s.out), 'r n']]) + row([[T('Saldo im Zeitraum')], [eur(s.net), 'r']], 'th') + row([[T('Anzahl Buchungen')], [s.count, 'r']]) + '</table>';
+    h += '\n<h3>' + T('Monate') + '</h3><table>' + row([[T('Monat')], [T('Eingänge'), 'r'], [T('Ausgänge'), 'r'], [T('Saldo'), 'r']], 'th')
+      + s.months.map((m) => row([[esc(m.month)], [eur(m.in), 'r'], [eur(m.out), 'r'], [eur(m.in + m.out), 'r']])).join('') + '</table>';
+    h += '\n<h3>' + T('Kategorien') + '</h3><table>' + row([[T('Kategorie')], [T('Anzahl'), 'r'], [T('Summe'), 'r']], 'th')
+      + s.categories.map((c) => row([[T(c.cat)], [c.count, 'r'], [eur(c.sum), 'r']])).join('') + '</table>';
+    if (a.rec.length) {
+      h += '\n<h3>' + T('Wiederkehrende Zahlungen') + '</h3><table>' + row([[T('Empfänger')], [T('Rhythmus')], [T('Betrag'), 'r'], [T('pro Monat'), 'r'], [T('zuletzt')]], 'th')
+        + a.rec.map((r) => row([[esc(r.name)], [T(r.interval)], [eur(r.amount), 'r'], [eur(r.perMonth), 'r'], [fd(r.last)]])).join('')
+        + '<tr><th colspan="3">' + T('Summe pro Monat') + '</th><th class="r">' + eur(a.rec.reduce((x, r) => x + r.perMonth, 0)) + '</th><th></th></tr></table>';
+    }
+    sec.push(h);
   }
   for (const d of rep.depots) {
     const val = d.positions.reduce((s, p) => s + (num(p.currentValue) || 0), 0), buy = d.positions.reduce((s, p) => s + (num(p.purchaseValue) || 0), 0);
     const buys = d.tx.filter((t) => /BUY|KAUF/i.test(JSON.stringify(t.transactionType || ''))), sells = d.tx.filter((t) => /SELL|VERKAUF/i.test(JSON.stringify(t.transactionType || '')));
-    sec.push(`<h2>${esc(d.label)}</h2><table class="k"><tr><td>Depotwert (heute)</td><td class="r">${eur(val)}</td></tr><tr><td>Einstandswert</td><td class="r">${eur(buy)}</td></tr><tr><th>Gewinn/Verlust (unrealisiert)</th><th class="r">${eur(val - buy)}</th></tr>
-<tr><td>Käufe im Zeitraum</td><td class="r">${buys.length} · ${eur(buys.reduce((s, t) => s + Math.abs(num(t.transactionValue) || 0), 0))}</td></tr><tr><td>Verkäufe im Zeitraum</td><td class="r">${sells.length} · ${eur(sells.reduce((s, t) => s + Math.abs(num(t.transactionValue) || 0), 0))}</td></tr></table>
-${d.positions.length ? `<h3>Bestand</h3><table><tr><th>Wertpapier</th><th class="r">Stück</th><th class="r">Wert</th><th class="r">G/V</th></tr>${d.positions.map((p) => `<tr><td>${esc(p.instrument?.name || p.wkn)}</td><td class="r">${esc(p.quantity?.value)}</td><td class="r">${eur(num(p.currentValue))}</td><td class="r">${eur(num(p.profitLossPurchaseAbs))}</td></tr>`).join('')}</table>` : ''}`);
+    const sumOf = (xs) => eur(xs.reduce((s, t) => s + Math.abs(num(t.transactionValue) || 0), 0));
+    let h = `<h2>${T(d.label)}</h2><table class="k">` + row([[T('Depotwert (heute)')], [eur(val), 'r']]) + row([[T('Einstandswert')], [eur(buy), 'r']]) + row([[T('Gewinn/Verlust (unrealisiert)')], [eur(val - buy), 'r']], 'th')
+      + row([[T('Käufe im Zeitraum')], [`${buys.length} · ${sumOf(buys)}`, 'r']]) + row([[T('Verkäufe im Zeitraum')], [`${sells.length} · ${sumOf(sells)}`, 'r']]) + '</table>';
+    if (d.positions.length) {
+      h += '\n<h3>' + T('Bestand') + '</h3><table>' + row([[T('Wertpapier')], [T('Stück'), 'r'], [T('Wert'), 'r'], [T('G/V'), 'r']], 'th')
+        + d.positions.map((p) => row([[esc(p.instrument?.name || p.wkn)], [esc(p.quantity?.value), 'r'], [eur(num(p.currentValue)), 'r'], [eur(num(p.profitLossPurchaseAbs)), 'r']])).join('') + '</table>';
+    }
+    sec.push(h);
   }
-  if (opts.documents) sec.push(`<h2>Postbox</h2><p>${rep.docs} Dokument(e) exportiert${rep.docsFailed ? `, ${rep.docsFailed} nicht abrufbar` : ''}.</p>`);
-  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Kontolupe Bericht ${esc(period)}</title>
+  if (opts.documents) sec.push('<h2>Postbox</h2><p>' + (rep.docsFailed ? T(`${rep.docs} Dokument(e) exportiert, ${rep.docsFailed} nicht abrufbar.`) : T(`${rep.docs} Dokument(e) exportiert.`)) + '</p>');
+  const created = T(`erstellt ${new Date().toLocaleString(tr.locale, { timeZone: process.env.TZ || 'Europe/Berlin' })}`);
+  // feste Texte außerhalb des HTML-Templates, damit scripts/i18n-scan.mjs sie findet
+  const L = { title: T('Kontolupe Bericht'), h1: T('comdirect Bericht'), period: T('Zeitraum:'), note: T('Kategorien und wiederkehrende Zahlungen werden automatisch per Regeln erkannt und sind ohne Gewähr.') };
+  const lang = esc(tr.lang || 'de');
+  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${L.title} ${esc(period)}</title>
 <style>body{font:14px/1.45 system-ui,Segoe UI,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;color:#16201b}h1{color:#0b6b4b}h2{margin-top:34px;border-bottom:2px solid #0b6b4b;padding-bottom:4px}
 table{border-collapse:collapse;width:100%;margin:8px 0 16px}td,th{padding:5px 8px;border-bottom:1px solid #dfe5e0;text-align:left}.r{text-align:right;font-variant-numeric:tabular-nums}.k{max-width:460px}.m{color:#5d6b63}.p{color:#117a45}.n{color:#c62828}
 @media print{body{margin:0}h2{break-before:auto}table{break-inside:auto}}</style></head><body>
-<h1>comdirect Bericht</h1><p class="m">Zeitraum: <b>${esc(period)}</b> · erstellt ${new Date().toLocaleString('de-DE', { timeZone: process.env.TZ || 'Europe/Berlin' })}</p>
+<h1>${L.h1}</h1><p class="m">${L.period} <b>${esc(period)}</b> · ${created}</p>
 ${sec.join('\n')}
-<p class="m" style="margin-top:40px">Kategorien und wiederkehrende Zahlungen werden automatisch per Regeln erkannt und sind ohne Gewähr.</p></body></html>`;
+<p class="m" style="margin-top:40px">${L.note}</p></body></html>`;
 }

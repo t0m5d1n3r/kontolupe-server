@@ -7,7 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { startServer, client, PASS } from '../test/helpers.mjs';
 
-const OUT = new URL('../docs/images/', import.meta.url);
+import { makeTranslator, keyId } from '../app/public/i18n.mjs';
+
+// SHOT_LANG=en|zh|… -> Oberfläche in dieser Sprache, Bilder nach SHOT_DIR (Standard: Deutsch -> docs/images)
+const LANG = process.env.SHOT_LANG || 'de';
+const loc = (l) => JSON.parse(fs.readFileSync(new URL(`../app/public/locales/${l}.json`, import.meta.url), 'utf8'));
+const TR = makeTranslator(LANG, loc('de'), LANG === 'de' ? {} : loc(LANG), LANG === 'de' ? {} : loc('en'));
+const OUT = process.env.SHOT_DIR ? new URL('file:///' + path.resolve(process.env.SHOT_DIR).replace(/\\/g, '/') + '/') : new URL('../docs/images/', import.meta.url);
 fs.mkdirSync(OUT, { recursive: true });
 const CHROME = process.argv[2] || process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +51,7 @@ const design = (theme, mode, style = 'auto') => js(`cdTheme.set(${JSON.stringify
 const page = async (p) => { await js(`document.querySelector('[data-p=${p}]').click(); window.scrollTo(0, 0); return 1`); await sleep(2500); };
 
 await cdp('Page.enable');
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('kontolupe.lang', ${JSON.stringify(LANG)}); } catch {}` });
 await size(1440, 900);
 await cdp('Page.navigate', { url: S.base });
 await sleep(1500);
@@ -52,7 +59,7 @@ await design('corporate', 'light', 'auto');
 await shot('login');
 await js(`const i = document.querySelector('input[type=password]'); i.value = ${JSON.stringify(PASS)}; i.form.requestSubmit(); return 1`);
 await sleep(2000);
-await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Verbinden')?.click(); return 1`);
+await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(TR.t('Verbinden'))})?.click(); return 1`);
 await sleep(4000);
 
 for (const p of ['dashboard', 'konten', 'analyse', 'planung', 'depot', 'steuern', 'automatik', 'sicherheit']) { await page(p); await shot(p, ['analyse', 'planung', 'steuern'].includes(p)); }
@@ -66,10 +73,15 @@ await design('cyberpunk', 'dark', 'auto'); await sleep(500); await shot('theme-c
 await design('glas', 'dark', 'auto'); await sleep(500); await shot('theme-glas');
 await design('neumorph', 'light', 'auto'); await sleep(500); await shot('theme-neumorph');
 await design('corporate', 'light', 'auto');
-await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Design')).click(); return 1`); await sleep(600);
+await js(`document.querySelector('button.themebtn').click(); return 1`); await sleep(600);
 await shot('design-picker');
 await js(`document.querySelector('.modal-bg')?.remove(); return 1`);
 await size(390, 844, true); await sleep(800); await page('dashboard'); await shot('mobile');
 
+if (LANG !== 'de') {
+  const miss = await js('return [...(window.kontolupeMissing || [])]');
+  fs.writeFileSync(new URL('missing.txt', OUT), miss.join('\n') + '\n');
+  console.log('nicht übersetzt:', miss.length, '-> missing.txt');
+}
 ws.close(); chrome.kill(); S.stop();
 await sleep(500); try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}

@@ -17,6 +17,8 @@ import { buildMonthlyReport, buildTaxPack, syncPaperless, markAllSynced, today }
 import { testPaperless } from './paperless.mjs';
 import { sendMail } from './mailer.mjs';
 import { addMonths } from './public/insights.mjs';
+import { isLang } from './public/i18n.mjs';
+import { translatorFor } from './i18n-server.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(__dirname, 'public');
@@ -125,6 +127,19 @@ function deviceOf(ua = '') {
   const o = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
   return o ? `${b} · ${o}` : b;
 }
+// Sprache je Benutzer (Besitzer und weitere Benutzer); nur der Sprachcode, keine Geheimnisse
+const LANGS_FILE = path.join(CFG.dataDir, 'langs.json');
+function loadLangs() { try { const j = JSON.parse(fs.readFileSync(LANGS_FILE, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; } }
+const langOf = (name) => { const l = loadLangs()[String(name || '').toLowerCase()]; return isLang(l) ? l : null; };
+function setLang(name, lang) {
+  const all = loadLangs(); all[String(name).toLowerCase()] = lang;
+  const tmp = LANGS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 }); fs.renameSync(tmp, LANGS_FILE);
+}
+// Sprache des Besitzers (für Monatsbericht, Steuer-Paket und andere Läufe ohne Sitzung)
+const ownerLang = () => langOf(OWNER) || 'de';
+// Übersetzer für erzeugte Inhalte: geplante Läufe in der Sprache des Besitzers, Downloads in der des Benutzers
+const trOwner = () => translatorFor(ownerLang());
+const trUser = (s) => translatorFor(langOf(s?.user) || ownerLang());
 // Sitzungen beenden und dabei die letzte Aktivitaet festhalten
 function endSessions(pred) {
   for (const [sid, s] of sessions) if (pred(s)) { try { noteLogin(s.user, { lastSeen: new Date(s.lastSeen || s.created).toISOString() }); } catch {} sessions.delete(sid); }
@@ -202,15 +217,19 @@ function listReports() {
   try { return fs.readdirSync(REPORT_DIR).filter((f) => /^\d{4}-\d{2}\.enc$/.test(f)).map((f) => f.slice(0, 7)).sort().reverse(); } catch { return []; }
 }
 let autoRunning = false;
-const ctx = () => ({ rules: store.settings.rules || DEFAULT_RULES, settings: store.settings, history: store.history, notes: store.notes || {} });
-async function deliverReport(month, buf, { mail, paperless }) {
+const ctx = (tr = trOwner()) => ({ rules: store.settings.rules || DEFAULT_RULES, settings: store.settings, history: store.history, notes: store.notes || {}, tr });
+// tr: Sprache der Mail bzw. des Dokumenttitels (UTF-8, volle Sprache). Rückgabe bleibt deutsch (Protokoll, wird im Browser übersetzt).
+async function deliverReport(month, buf, { mail, paperless }, tr = trOwner()) {
   const a = auto(); const name = `Monatsbericht_${month}.pdf`; const out = [];
-  if (mail) { await sendMail(a.mail, { subject: `Monatsbericht ${month} – comdirect`, text: `Hallo,\n\nanbei der automatische Monatsbericht für ${month}.\n\nErstellt mit Kontolupe.`, attachments: [{ name, type: 'application/pdf', data: buf }] }); out.push('per Mail verschickt'); }
+  if (mail) {
+    const text = [tr.tx('Hallo,'), '', tr.tx(`anbei der automatische Monatsbericht für ${month}.`), '', tr.tx('Erstellt mit Kontolupe.')].join('\n');
+    await sendMail(a.mail, { subject: tr.tx(`Monatsbericht ${month} – comdirect`), text, attachments: [{ name, type: 'application/pdf', data: buf }] }); out.push('per Mail verschickt');
+  }
   if (paperless) {
     const { uploadDocument, ensureNamed } = await import('./paperless.mjs');
     const c = new Map(); const tags = [];
     for (const t of String(a.paperless.tags || 'comdirect').split(',').map((x) => x.trim()).filter(Boolean)) tags.push(await ensureNamed(a.paperless, 'tags', t, c));
-    await uploadDocument(a.paperless, { buf, filename: name, title: `Monatsbericht ${month}`, created: `${month}-01`, tags, documentType: await ensureNamed(a.paperless, 'document_types', 'Monatsbericht', c) });
+    await uploadDocument(a.paperless, { buf, filename: name, title: tr.tx(`Monatsbericht ${month}`), created: `${month}-01`, tags, documentType: await ensureNamed(a.paperless, 'document_types', 'Monatsbericht', c) });
     out.push('an Paperless übergeben');
   }
   return out;
@@ -225,7 +244,11 @@ async function runAutomation(reason) {
       try {
         const r = await syncPaperless(cd, a.paperless, a, { log });
         saveStore();
-        if (r.uploaded || r.failed) autoLog('paperless', `${r.uploaded} Dokument(e) an Paperless übergeben${r.failed ? `, ${r.failed} fehlgeschlagen: ${r.errors.slice(0, 2).join('; ')}` : ''}${r.todo > r.uploaded + r.failed ? ` – ${r.todo - r.uploaded - r.failed} folgen beim nächsten Lauf` : ''}`, !r.failed);
+        // Protokolltexte bleiben deutsch und werden im Browser übersetzt (Teile mit „ – “ getrennt, Fehler zuletzt)
+        const parts = [`${r.uploaded} Dokument(e) an Paperless übergeben`];
+        if (r.todo > r.uploaded + r.failed) parts.push(`${r.todo - r.uploaded - r.failed} folgen beim nächsten Lauf`);
+        if (r.failed) parts.push(`${r.failed} fehlgeschlagen: ${r.errors.slice(0, 2).join('; ')}`);
+        if (r.uploaded || r.failed) autoLog('paperless', parts.join(' – '), !r.failed);
         audit('auto.paperless', { reason, uploaded: r.uploaded, failed: r.failed });
       } catch (e) { autoLog('paperless', 'Fehler: ' + e.message, false); }
     }
@@ -236,7 +259,7 @@ async function runAutomation(reason) {
         saveReport(prevMonth, pdf); a.lastReport = prevMonth; saveStore();
         let how = [];
         try { how = await deliverReport(prevMonth, pdf, { mail: a.report.mail, paperless: a.report.paperless && a.paperless.url && a.paperless.token }); } catch (e) { how.push('Zustellung fehlgeschlagen: ' + e.message); }
-        autoLog('report', `Monatsbericht ${prevMonth} erstellt${how.length ? ' – ' + how.join(', ') : ''}`, !how.some((x) => x.includes('fehlgeschlagen')));
+        autoLog('report', [`Monatsbericht ${prevMonth} erstellt`, ...how].join(' – '), !how.some((x) => x.includes('fehlgeschlagen')));
         audit('auto.report', { month: prevMonth });
       } catch (e) { autoLog('report', `Monatsbericht ${prevMonth}: ${e.message}`, false); }
     }
@@ -332,7 +355,7 @@ const BUILD = (() => {
   for (const f of fs.readdirSync(PUB).sort()) { const fp = path.join(PUB, f); if (fs.statSync(fp).isFile()) h.update(f).update(fs.readFileSync(fp)); }
   return h.digest('hex').slice(0, 12);
 })();
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.json': 'application/json; charset=utf-8' };
 function serveStatic(req, res, pathname, fallback = false) {
   let p = pathname === '/' ? '/index.html' : pathname;
   const file = path.normalize(path.join(PUB, p));
@@ -397,7 +420,7 @@ function periodFrom(from, to) {
 }
 function relay(res, r) {
   if (r.status === 401) return fail(res, 401, 'Nicht (mehr) mit comdirect verbunden', { reconnect: true });
-  if (!r.ok) return fail(res, r.status >= 500 ? 502 : r.status, 'comdirect meldet HTTP ' + r.status, { messages: r.messages, details: r.json });
+  if (!r.ok) return fail(res, r.status >= 500 ? 502 : r.status, `comdirect meldet HTTP ${r.status}`, { messages: r.messages, details: r.json });
   return send(res, 200, { data: r.json, messages: r.messages });
 }
 
@@ -434,7 +457,7 @@ async function handle(req, res) {
       demo: DEMO,
       unlocked: !!s,
       csrf: s?.csrf,
-      user: s ? { name: s.user, role: s.role, roleText: ROLES[s.role] } : null,
+      user: s ? { name: s.user, role: s.role, roleText: ROLES[s.role], lang: langOf(s.user) } : null,
       multiUser: loadUsers().length > 0,
       tradingEnabled: CFG.trading,
       autoLockMin: CFG.autoLockMin,
@@ -530,6 +553,14 @@ async function handle(req, res) {
   const deny = () => fail(res, 403, `Keine Berechtigung (Rolle: ${ROLES[s.role]}).`);
 
   if (p === '/api/ping') return send(res, 200, { ok: true });
+
+  // Sprache des angemeldeten Benutzers speichern (jeder Benutzer, auch „Nur lesen“)
+  if (p === '/api/lang' && m === 'POST') {
+    const b = await readJson(req);
+    if (!isLang(b.lang)) return fail(res, 400, 'Unbekannte Sprache');
+    setLang(s.user, b.lang);
+    return send(res, 200, { ok: true, lang: b.lang });
+  }
 
   // Sperren (Besitzer: alle abmelden + Tresor schliessen) bzw. Abmelden (nur diese Sitzung)
   if (p === '/api/lock' && m === 'POST') {
@@ -716,12 +747,13 @@ async function handle(req, res) {
     if (exportRunning) return fail(res, 409, 'Es läuft bereits ein Export.');
     exportRunning = true;
     try {
-      const { pdf } = await buildMonthlyReport(cd, month, ctx());
+      const tr = trUser(s);
+      const { pdf } = await buildMonthlyReport(cd, month, ctx(tr));
       saveReport(month, pdf);
       let how = [];
-      if (s.role === 'owner' && (b.mail || b.paperless)) { try { how = await deliverReport(month, pdf, { mail: !!b.mail, paperless: !!b.paperless }); } catch (e) { how.push('Zustellung fehlgeschlagen: ' + e.message); } }
+      if (s.role === 'owner' && (b.mail || b.paperless)) { try { how = await deliverReport(month, pdf, { mail: !!b.mail, paperless: !!b.paperless }, tr); } catch (e) { how.push('Zustellung fehlgeschlagen: ' + e.message); } }
       audit('report.created', { month, delivered: how }, ip);
-      if (how.length) autoLog('report', `Monatsbericht ${month} manuell erstellt – ${how.join(', ')}`, !how.some((x) => x.includes('fehlgeschlagen')));
+      if (how.length) autoLog('report', [`Monatsbericht ${month} manuell erstellt`, ...how].join(' – '), !how.some((x) => x.includes('fehlgeschlagen')));
       return send(res, 200, { ok: true, month, delivered: how });
     } catch (e) { return fetchErr(res, e); } finally { exportRunning = false; }
   }
@@ -734,7 +766,7 @@ async function handle(req, res) {
     if (exportRunning) return fail(res, 409, 'Es läuft bereits ein Export.');
     exportRunning = true;
     try {
-      const { files, info } = await buildTaxPack(cd, year, ctx(), { withDocs: b.docs !== false });
+      const { files, info } = await buildTaxPack(cd, year, ctx(trUser(s)), { withDocs: b.docs !== false });
       audit('taxpack', { year, docs: info.docs, failed: info.failed }, ip);
       return send(res, 200, zip(files), { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="steuer-paket_${year}.zip"`, 'X-Docs': String(info.docs) });
     } catch (e) { return fetchErr(res, e); } finally { exportRunning = false; }
@@ -775,7 +807,7 @@ async function handle(req, res) {
       try { const r = await testPaperless(auto().paperless); return send(res, 200, { ok: true, ...r }); } catch (e) { return fail(res, 502, e.message); }
     }
     if (p === '/api/automation/mail/test' && m === 'POST') {
-      try { const r = await sendMail(auto().mail, { subject: 'Testnachricht – Kontolupe', text: 'Der Mailversand von Kontolupe funktioniert.' }); audit('automation.mailtest', {}, ip); return send(res, 200, r); } catch (e) { return fail(res, 502, 'Mailversand fehlgeschlagen: ' + e.message); }
+      try { const tr = trUser(s); const r = await sendMail(auto().mail, { subject: tr.tx('Testnachricht – Kontolupe'), text: tr.tx('Der Mailversand von Kontolupe funktioniert.') }); audit('automation.mailtest', {}, ip); return send(res, 200, r); } catch (e) { return fail(res, 502, 'Mailversand fehlgeschlagen: ' + e.message); }
     }
     if (p === '/api/automation/paperless/skip' && m === 'POST') {
       const b = await readJson(req);
@@ -873,7 +905,7 @@ async function handle(req, res) {
     if (exportRunning) return fail(res, 409, 'Es laeuft bereits ein Export.');
     exportRunning = true;
     try {
-      const { files, rep } = await buildExport(cd, opts, { rules: store.settings.rules || DEFAULT_RULES, history: store.history });
+      const { files, rep } = await buildExport(cd, opts, { rules: store.settings.rules || DEFAULT_RULES, history: store.history, tr: trUser(s) });
       if (!files.length) return fail(res, 404, 'Keine Daten fuer diese Auswahl.');
       audit('export', { from: opts.from, to: opts.to, format: opts.format, files: files.length, docs: rep.docs }, ip);
       const stamp = `${opts.from || 'anfang'}_${opts.to || 'heute'}`;

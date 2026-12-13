@@ -131,6 +131,9 @@ details[open]>summary{margin-bottom:12px}
 /* Login */
 .center{min-height:100vh;display:grid;place-items:center;padding:18px}
 .auth{max-width:460px;width:100%}
+.authlang{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin:-4px 0 4px}
+.authlang select,.langbtn select{width:auto;min-width:0;padding:2px 6px;border:0;background:transparent;color:inherit;font:inherit;font-size:.85rem}
+.langbtn{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .steps{counter-reset:s;padding-left:0;list-style:none}
 .steps li{counter-increment:s;margin:7px 0;padding-left:30px;position:relative}
 .steps li:before{content:counter(s);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-size:.8rem;font-weight:700}

@@ -33,7 +33,13 @@ export function presetRange(key, now = new Date()) {
 
 export const dateOf = (d) => (typeof d === 'string' ? d : d?.date || d?.dateTime || '').slice(0, 10);
 export const inRange = (d, from, to) => { const s = dateOf(d); return !!s && (!from || s >= from) && (!to || s <= to); };
-export const fmtDate = (d) => { const s = dateOf(d); return s ? s.split('-').reverse().join('.') : ''; };
+/** Datum zur Anzeige; ohne locale deutsch (TT.MM.JJJJ), sonst im Format der Sprache. */
+export const fmtDate = (d, locale) => {
+  const s = dateOf(d); if (!s) return '';
+  if (!locale || !/^\d{4}-\d\d-\d\d$/.test(s)) return s.split('-').reverse().join('.');
+  const [y, m, dd] = s.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString(locale, { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+};
 
 // ---------------- Umsatz-Aufbereitung ----------------
 export const num = (a) => (a && a.value != null && a.value !== '' ? Number(a.value) : null);

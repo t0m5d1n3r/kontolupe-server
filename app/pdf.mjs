@@ -5,7 +5,9 @@ export const COLORS = { INK, MUTED, GREEN, RED, LINE, HEAD, YELLOW: [0.85, 0.62,
 
 // Helvetica-Breiten (1/1000 em) fuer ASCII 32..126
 const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
-const WIN = { 0x20ac: 0x80, 0x201a: 0x82, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2030: 0x89, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x2122: 0x99, 0x2248: 0x7e, 0x2192: 0x3e, 0x2212: 0x2d, 0x00a0: 0x20, 0x202f: 0x20 };
+const WIN = { 0x20ac: 0x80, 0x201a: 0x82, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2030: 0x89, 0x2018: 0x91, 0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x2122: 0x99, 0x2248: 0x7e, 0x2192: 0x3e, 0x2212: 0x2d, 0x00a0: 0x20, 0x202f: 0x20,
+  // weitere WinAnsi-Zeichen (z. B. französisch œ, Guillemets ‹ ›)
+  0x0152: 0x8c, 0x0153: 0x9c, 0x0160: 0x8a, 0x0161: 0x9a, 0x0178: 0x9f, 0x017d: 0x8e, 0x017e: 0x9e, 0x0192: 0x83, 0x02c6: 0x88, 0x02dc: 0x98, 0x2039: 0x8b, 0x203a: 0x9b };
 const SPECIAL_W = { 0xdf: 611, 0x80: 556, 0x96: 556, 0x97: 1000, 0x85: 1000, 0x84: 333, 0x93: 333, 0x94: 333, 0x95: 350, 0xb0: 400, 0xa7: 556, 0xd7: 584 };
 
 function toWin(s) {
@@ -41,7 +43,10 @@ function fit(s, maxW, size, bold) {
 const f2 = (n) => Number(n).toFixed(2);
 
 export class Pdf {
-  constructor({ title = 'Bericht', footer = '' } = {}) {
+  // tr: Übersetzer ({ tx }) für die festen Texte des Generators (Seitenzahl, leere Tabelle); ohne = deutsch
+  constructor({ title, footer = '', tr } = {}) {
+    this.tr = tr || { tx: (s) => s };
+    title ??= this.tr.tx('Bericht');
     this.title = title; this.footer = footer || title; this.pages = []; this.newPage();
   }
   get width() { return PAGE_W - 2 * M; }
@@ -90,7 +95,7 @@ export class Pdf {
     this.y -= 4;
   }
   /** cols: [{label, w (Anteil), align:'r'|'l'}], rows: [[...]] (Zellen: String oder {text,color,bold}) */
-  table(cols, rows, { size = 8.8, total = null, empty = 'Keine Einträge' } = {}) {
+  table(cols, rows, { size = 8.8, total = null, empty = this.tr.tx('Keine Einträge') } = {}) {
     const tw = cols.reduce((s, c) => s + (c.w || 1), 0); const xs = []; let x = M;
     for (const c of cols) { xs.push(x); x += (c.w || 1) / tw * this.width; }
     const colW = (i) => (i + 1 < cols.length ? xs[i + 1] : M + this.width) - xs[i];
@@ -155,7 +160,7 @@ export class Pdf {
     const kids = [];
     this.pages.forEach((ops, i) => {
       const foot = [`BT /F1 7.5 Tf ${MUTED.map(f2).join(' ')} rg ${f2(M)} 28 Td (${esc(toWin(this.footer))}) Tj ET`];
-      const pg = `Seite ${i + 1} von ${this.pages.length}`;
+      const pg = this.tr.tx(`Seite ${i + 1} von ${this.pages.length}`);
       foot.push(`BT /F1 7.5 Tf ${MUTED.map(f2).join(' ')} rg ${f2(PAGE_W - M - textWidth(pg, 7.5))} 28 Td (${esc(toWin(pg))}) Tj ET`);
       const content = [...ops, ...foot].join('\n');
       const c = add(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`);

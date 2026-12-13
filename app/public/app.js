@@ -1,8 +1,90 @@
 // Kontolupe – Frontend (Vanilla JS, kein Build, keine externen Ressourcen)
 import { PRESETS, presetRange, iso, COLS, toCsv, categorize, counterparty, purpose, summarize, recurring, DEFAULT_RULES, docType, setOwnIbans, isOther, suggestKeyword, classify, HEURISTIC_CATS, UMBUCHUNG, recKey } from './shared.mjs';
 import * as I from './insights.mjs';
+import { LANGS, isLang, detectLang, makeTranslator, SOURCE, FALLBACK } from './i18n.mjs';
 const $app = document.getElementById('app');
 const S = { st: null, csrf: null, page: 'dashboard', cache: {}, poll: null };
+
+// ---------- Sprache ----------
+// Die Oberfläche wird auf Deutsch gebaut; ein MutationObserver übersetzt alle Texte und
+// Attribute (title, placeholder, aria-label, alt), sobald sie im Dokument erscheinen.
+// Elemente mit translate="no" (Bankdaten, Namen, Notizen) bleiben unverändert.
+const L = { lang: SOURCE, tr: makeTranslator(SOURCE), locale: 'de-DE' };
+const LANG_KEY = 'kontolupe.lang';
+const jsonOf = (l) => fetch(`/locales/${l}.json`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+let SRC_DICT = null, FB_DICT = null;
+async function applyLang(l) {
+  if (!isLang(l)) l = SOURCE;
+  SRC_DICT ||= await jsonOf(SOURCE);
+  if (l !== SOURCE) FB_DICT ||= await jsonOf(FALLBACK);
+  const target = l === SOURCE ? {} : l === FALLBACK ? FB_DICT : await jsonOf(l);
+  // nicht übersetzte Texte sammeln (Hilfe für Entwickler: window.kontolupeMissing in der Konsole)
+  const missing = (window.kontolupeMissing ||= new Set());
+  L.lang = l; L.tr = makeTranslator(l, SRC_DICT, target, FB_DICT || {}, (s) => { if (missing.size < 2000) missing.add(s); }); L.locale = L.tr.locale;
+  document.documentElement.lang = l;
+  try { localStorage.setItem(LANG_KEY, l); } catch {}
+}
+const tx = (s) => L.tr.tx(s);
+const TR_ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+const skip = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return !e || !!e.closest('[translate="no"],script,style,textarea,pre,code'); };
+// Bereits übersetzte Werte merken: eine Übersetzung, die selbst wieder auf eine Vorlage passt
+// (z. B. „Freistellungsauftrag {0}“ -> „Freistellungsauftrag (tax exemption order) {0}“), darf den
+// Observer nicht in eine Endlosschleife schicken.
+const TR_DONE = new WeakMap();
+function trText(x) {
+  if (TR_DONE.get(x) === x.data) return;
+  const v = tx(x.data); if (v !== x.data) x.data = v;
+  TR_DONE.set(x, x.data);
+}
+function trAttr(el, a) {
+  const o = el.getAttribute(a); const done = TR_DONE.get(el);
+  if (done && done[a] === o) return;
+  const v = tx(o); if (v !== o) el.setAttribute(a, v);
+  const d = done || {}; d[a] = v; if (!done) TR_DONE.set(el, d);
+}
+function trNode(n) {
+  if (L.lang === SOURCE) return;
+  if (n.nodeType === 3) { if (!skip(n)) trText(n); return; }
+  if (n.nodeType !== 1 || skip(n)) return;
+  for (const a of TR_ATTRS) if (n.hasAttribute(a)) trAttr(n, a);
+  if (n.tagName === 'INPUT' && (n.type === 'button' || n.type === 'submit') && n.value) { const v = tx(n.value); if (v !== n.value) n.value = v; }
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (x) => (x.nodeType === 1 && x.matches('[translate="no"],script,style,textarea,pre,code') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let x = w.nextNode(); x; x = w.nextNode()) {
+    if (x.nodeType === 3) trText(x);
+    else for (const a of TR_ATTRS) if (x.hasAttribute(a)) trAttr(x, a);
+  }
+}
+new MutationObserver((list) => {
+  for (const m of list) {
+    if (m.type === 'childList') m.addedNodes.forEach(trNode);
+    else if (m.type === 'characterData') trNode(m.target);
+    else if (m.type === 'attributes') trNode(m.target);
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: TR_ATTRS });
+// Systemdialoge ebenfalls übersetzen
+const nativeConfirm = window.confirm.bind(window), nativePrompt = window.prompt.bind(window), nativeAlert = window.alert.bind(window);
+window.confirm = (m) => nativeConfirm(tx(m));
+window.prompt = (m, d) => nativePrompt(tx(m), d);
+window.alert = (m) => nativeAlert(tx(m));
+// Startsprache: gespeicherte Wahl, sonst Systemsprache des Browsers
+const storedLang = (() => { try { return localStorage.getItem(LANG_KEY); } catch { return null; } })();
+await applyLang(isLang(storedLang) ? storedLang : detectLang(navigator.languages || [navigator.language]));
+// Benutzer hat (noch) keine Sprache gespeichert -> erkannte Sprache bei ihm hinterlegen
+async function syncUserLang() {
+  const u = S.st?.user;
+  if (!u) return;
+  if (u.lang && isLang(u.lang)) { if (u.lang !== L.lang) { await applyLang(u.lang); } return; }
+  u.lang = L.lang;
+  try { await api('POST', '/api/lang', { lang: L.lang }); } catch {}
+}
+async function chooseLang(l) {
+  await applyLang(l);
+  if (S.st?.user) { try { await api('POST', '/api/lang', { lang: l }); S.st.user.lang = l; } catch (e) { toast(errMsg(e), true); } }
+  render();
+}
+// Auswahlfeld für die Sprache (Anmeldeseiten, Seitenleiste, Sicherheit)
+const langPicker = (cls = 'langpick') => h('select', { class: cls, 'aria-label': 'Sprache', title: 'Sprache', translate: 'no', onchange: (e) => chooseLang(e.target.value) },
+  LANGS.map(([id, name]) => h('option', { value: id, selected: id === L.lang }, name)));
 
 // ---------- DOM-Helfer (nie innerHTML mit Fremddaten) ----------
 function h(tag, attrs, ...kids) {
@@ -26,8 +108,15 @@ function sv(tag, attrs, ...kids) {
   return e;
 }
 const clear = (el) => { while (el.firstChild) el.removeChild(el.firstChild); return el; };
+// Nutzer-/Bankdaten (Namen, Verwendungszweck, Notizen …) nie übersetzen
+const nt = (s, tag = 'span') => (s == null || s === '' ? s : h(tag, { translate: 'no' }, s));
+// Kontobezeichnung von der Bank („Girokonto 1234“) – nur der Ersatztext „Konto“ wird übersetzt
+const accText = (a) => `${a.account?.accountType?.text || 'Konto'} ${a.account?.accountDisplayId || ''}`.trim();
+const accTr = (a) => (a.account?.accountType?.text ? 'no' : null);
 // Logo + Name, überall gleich (Seitenleiste klein, Anmeldeseiten groß)
-const brand = (big) => h('div', { class: big ? 'brand big' : 'brand' }, h('img', { src: '/icon.svg', alt: '', width: big ? 48 : 30, height: big ? 48 : 30 }), h('span', {}, 'Kontolupe'));
+const brand = (big) => h('div', { class: big ? 'brand big' : 'brand' }, h('img', { src: '/icon.svg', alt: '', width: big ? 48 : 30, height: big ? 48 : 30 }), h('span', { translate: 'no' }, 'Kontolupe'));
+// Anmeldeseiten: Sprache oben rechts wählbar
+const authLang = () => h('div', { class: 'authlang' }, h('span', { 'aria-hidden': 'true' }, '🌐'), langPicker());
 function toast(msg, err) { const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), err ? 7000 : 3500); }
 
 // ---------- Formatierung ----------
@@ -38,15 +127,15 @@ function money(a, opts = {}) {
   const u = unit(a);
   const n = Number(a.value);
   const cur = /^[A-Z]{3}$/.test(u) && !['XXX', 'XXC', 'XXM', 'XXP', 'XXU'].includes(u);
-  if (!cur) return n.toLocaleString('de-DE', { maximumFractionDigits: 4 }) + (u === 'XXX' ? ' Stk.' : u === 'XXC' ? ' %' : '');
-  return n.toLocaleString('de-DE', { style: 'currency', currency: u, ...opts });
+  if (!cur) return n.toLocaleString(L.locale, { maximumFractionDigits: 4 }) + (u === 'XXX' ? ' ' + tx('Stk.') : u === 'XXC' ? ' %' : '');
+  return n.toLocaleString(L.locale, { style: 'currency', currency: u, ...opts });
 }
-const num = (n, d = 2) => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }));
+const num = (n, d = 2) => (n == null || isNaN(n) ? '–' : Number(n).toLocaleString(L.locale, { minimumFractionDigits: d, maximumFractionDigits: d }));
 const pct = (n) => (n == null || isNaN(n) ? '–' : (n >= 0 ? '+' : '') + num(n) + ' %');
 const sgn = (n) => (n == null ? '' : n > 0 ? 'pos' : n < 0 ? 'neg' : '');
 const dstr = (d) => { const s = typeof d === 'string' ? d : d?.date || d?.dateTime || ''; return s.slice(0, 10); };
-const dfmt = (d) => { const s = dstr(d); return s ? s.split('-').reverse().join('.') : '–'; };
-const ts = (t) => { const s = typeof t === 'string' ? t : t?.timestamp || ''; return s ? new Date(s.replace(',', '.').replace(/(\.\d{3})\d*/, '$1').replace(/([+-]\d\d)$/, '$1:00')).toLocaleString('de-DE') : '–'; };
+const dfmt = (d) => { const s = dstr(d); if (!/^\d{4}-\d\d-\d\d$/.test(s)) return s || '–'; const [y, m, dd] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString(L.locale, { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }); };
+const ts = (t) => { const s = typeof t === 'string' ? t : t?.timestamp || ''; return s ? new Date(s.replace(',', '.').replace(/(\.\d{3})\d*/, '$1').replace(/([+-]\d\d)$/, '$1:00')).toLocaleString(L.locale) : '–'; };
 
 // ---------- API ----------
 async function api(method, path, body, opts = {}) {
@@ -80,6 +169,8 @@ async function boot() {
   render();
 }
 function render() {
+  const u = S.st.user;
+  if (u && u.lang !== L.lang) return void syncUserLang().finally(() => { if (u.lang === L.lang) render(); });
   if (!S.st.setup) return viewSetup();
   if (!S.st.unlocked) return viewUnlock();
   viewShell();
@@ -102,7 +193,7 @@ function viewSetup() {
     } catch (e) { msg.append(h('div', { class: 'alert err' }, errMsg(e))); }
   };
   clear($app).append(h('div', { class: 'center' }, h('form', { class: 'card auth', onsubmit: go },
-    brand(true),
+    authLang(), brand(true),
     h('h1', {}, 'Ersteinrichtung'),
     h('p', { class: 'muted' }, 'Deine Zugangsdaten werden einmalig eingegeben und sofort mit AES-256-GCM verschlüsselt auf dem Server abgelegt. Der Schlüssel entsteht aus deiner Passphrase – sie wird nirgends gespeichert.'),
     h('div', { class: 'alert info small' }, 'Den Einrichtungs-Code findest du im Container-Log (', h('code', {}, 'docker logs kontolupe'), ') oder in ', h('code', {}, 'data/setup-token'), '.'),
@@ -149,7 +240,7 @@ function viewUnlock() {
     }
   };
   clear($app).append(h('div', { class: 'center' }, h('form', { class: 'card auth', onsubmit: go },
-    brand(true),
+    authLang(), brand(true),
     h('h1', {}, multi ? 'Anmelden' : 'Tresor entsperren'),
     multi ? h('div', { class: 'field' }, h('label', { for: 'pu' }, 'Benutzer'), user) : null,
     h('div', { class: 'field' }, label, pass),
@@ -176,7 +267,7 @@ function viewShell() {
   clear($app).append(h('div', { class: 'shell' },
     h('aside', { class: 'side' }, brand(), nav, h('div', { class: 'spacer' }),
       h('div', { class: 'sidefoot' },
-        u && S.st.multiUser ? h('div', { class: 'small muted whoami' }, '👤 ', u.role === 'owner' ? 'Besitzer' : u.name, u.role !== 'owner' ? ' · ' + u.roleText : '') : null,
+        u && S.st.multiUser ? h('div', { class: 'small muted whoami' }, '👤 ', u.role === 'owner' ? 'Besitzer' : h('span', { translate: 'no' }, u.name), u.role !== 'owner' ? h('span', {}, ' · ', u.roleText) : '') : null,
         h('button', { class: 'btn', onclick: lockNow, title: isOwner() ? 'Meldet alle Benutzer ab und schließt den Tresor' : 'Nur dich abmelden' }, isOwner() ? '🔒 Sperren' : '⎋ Abmelden'))),
     main));
   go(S.page);
@@ -194,6 +285,7 @@ function topbar() {
   const b = S.st.bank;
   return h('div', { class: 'topbar', id: 'topbar' }, h('h1', {}, NAV.find((n) => n[0] === S.page)[1]),
     h('div', { class: 'row' }, h('div', { class: 'row', id: 'status' }, statusPills()),
+      h('label', { class: 'pill langbtn' }, h('span', { 'aria-hidden': 'true' }, '🌐'), langPicker()),
       h('button', { class: 'pill themebtn', onclick: designModal, title: 'Design: Farbthema und Hell/Dunkel', 'aria-label': 'Design wählen' }, '🎨 Design')));
 }
 // ---------- Design (Theme + Hell/Dunkel, pro Browser gespeichert) ----------
@@ -216,13 +308,13 @@ function designModal() {
       h('button', { class: 'stylebtn', 'aria-pressed': String(cur.style === 'auto'), onclick: () => { T.set(null, null, 'auto'); render(); } }, 'Passend', h('small', {}, 'zum Farbthema')),
       ...T.STYLES.map(([id, label, sub]) => h('button', { class: 'stylebtn', 'aria-pressed': String(cur.style === id), onclick: () => { T.set(null, null, id); render(); } }, label, h('small', {}, sub))));
     clear(body).append(
-      h('div', { class: 'row between wrap' }, seg, h('span', { class: 'small muted' }, cur.mode === 'auto' ? 'folgt dem Gerät (jetzt ' + (cur.resolved === 'dark' ? 'dunkel' : 'hell') + ')' : '')),
+      h('div', { class: 'row between wrap' }, seg, h('span', { class: 'small muted' }, cur.mode === 'auto' ? (cur.resolved === 'dark' ? 'folgt dem Gerät (jetzt dunkel)' : 'folgt dem Gerät (jetzt hell)') : '')),
       h('h3', { class: 'themegroup' }, 'Moderne Designs'),
       h('div', { class: 'themegrid' }, T.THEMES.filter((x) => x[2] === 'modern').map(tile)),
       h('h3', { class: 'themegroup' }, 'Klassische Farbthemes'),
       h('div', { class: 'themegrid' }, T.THEMES.filter((x) => x[2] !== 'modern').map(tile)),
       h('h3', { class: 'themegroup' }, 'Stil (Ecken, Schatten, Rahmen, Schrift)'),
-      h('p', { class: 'small muted' }, 'Unabhängig von den Farben. „Passend“ nimmt den Stil, der zum Farbthema gehört (jetzt: ' + (T.STYLES.find((x) => x[0] === cur.resolvedStyle)?.[1] || '') + ').'),
+      h('p', { class: 'small muted' }, `Unabhängig von den Farben. „Passend“ nimmt den Stil, der zum Farbthema gehört (jetzt: ${T.STYLES.find((x) => x[0] === cur.resolvedStyle)?.[1] || ''}).`),
       styles,
       h('p', { class: 'small muted' }, 'Gilt sofort und wird nur in diesem Browser gespeichert – jedes Gerät und jeder Benutzer kann ein eigenes Design haben.'));
     body.querySelector('[aria-pressed=true]')?.focus();
@@ -240,7 +332,7 @@ function statusPills() {
     h('span', { class: 'pill' }, h('span', { class: 'dot ' + (b?.loggedIn ? 'ok' : b?.login?.phase === 'tan' ? 'wait' : 'bad') }), b?.loggedIn ? 'comdirect verbunden' : 'nicht verbunden'),
     S.st.demo ? h('span', { class: 'pill', title: 'Synthetische Beispieldaten, keine echte Bankverbindung' }, h('span', { class: 'dot wait' }), 'Demo-Modus') : null,
     S.st.tradingEnabled ? h('span', { class: 'pill' }, h('span', { class: 'dot wait' }), 'Handel aktiv') : null,
-    left != null ? h('span', { class: 'pill muted' }, 'Auto-Sperre in ' + left + ' min') : null,
+    left != null ? h('span', { class: 'pill muted' }, `Auto-Sperre in ${left} min`) : null,
   ];
 }
 function updateStatus() { const s = document.getElementById('status'); if (s) clear(s).append(...statusPills().filter(Boolean)); }
@@ -272,14 +364,14 @@ function connectView(body, onDone) {
       if (c.typ === 'P_TAN_PUSH') return put(h('h2', {}, 'Bitte in der comdirect photoTAN-/Push-App bestätigen'), h('p', { class: 'muted' }, 'Öffne die Benachrichtigung auf deinem Handy und gib die Anmeldung frei. Diese Seite aktualisiert sich automatisch.'), h('p', {}, h('span', { class: 'spinner' }), ' Warte auf Freigabe …'), h('button', { class: 'btn', onclick: () => api('POST', '/api/bank/cancel', {}) }, 'Abbrechen'));
       const t = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: 'TAN', maxlength: 12 });
       return put(h('h2', {}, c.typ === 'M_TAN' ? 'mobile TAN eingeben' : 'photoTAN eingeben'),
-        c.typ === 'M_TAN' ? h('p', { class: 'muted' }, 'SMS an ' + (c.challenge || '')) : (c.challenge ? h('img', { class: 'tanimg', alt: 'photoTAN-Grafik', src: 'data:image/png;base64,' + c.challenge }) : null),
+        c.typ === 'M_TAN' ? h('p', { class: 'muted' }, `SMS an ${c.challenge || ''}`) : (c.challenge ? h('img', { class: 'tanimg', alt: 'photoTAN-Grafik', src: 'data:image/png;base64,' + c.challenge }) : null),
         h('form', { class: 'row', onsubmit: async (ev) => { ev.preventDefault(); try { await api('POST', '/api/bank/tan', { tan: t.value }); } catch (e) { toast(e.message, true); } } }, t, h('button', { class: 'btn primary', type: 'submit' }, 'Bestätigen')));
     }
     const left = S.st.bankLoginsLeft;
     put(h('h2', {}, 'Mit comdirect verbinden'),
       (l.phase === 'error' || l.phase === 'expired') ? h('div', { class: 'alert err' }, l.error) : null,
       h('p', { class: 'muted' }, 'Es wird ein einziger Login mit Push-TAN gestartet. Die Zugangsdaten verlassen den Tresor nur Richtung api.comdirect.de.'),
-      h('div', { class: 'alert warn small' }, 'Schutz vor Sperre: maximal 3 Verbindungsversuche pro 30 Minuten (noch ' + (left ?? 3) + ').'),
+      h('div', { class: 'alert warn small' }, `Schutz vor Sperre: maximal 3 Verbindungsversuche pro 30 Minuten (noch ${left ?? 3}).`),
       h('button', { class: 'btn primary', onclick: async () => { try { await api('POST', '/api/bank/login', {}); await refreshState(); draw(); } catch (e) { toast(e.message, true); } } }, 'Verbinden'));
   };
   draw();
@@ -316,7 +408,7 @@ const firstOfMonth = (monthsBack) => I.addMonths(iso(new Date()).slice(0, 7), -m
 // ---------- Notizen & Tags ----------
 function noteView(key) {
   const n = S.notes?.[key]; if (!n) return null;
-  return h('div', { class: 'note small' }, n.n ? h('span', { class: 'muted' }, '✎ ' + n.n + ' ') : null, (n.t || []).map((x) => h('span', { class: 'tag tagc' }, '#' + x)));
+  return h('div', { class: 'note small', translate: 'no' }, n.n ? h('span', { class: 'muted' }, '✎ ' + n.n + ' ') : null, (n.t || []).map((x) => h('span', { class: 'tag tagc' }, '#' + x)));
 }
 function editNote(tr, t, redraw) {
   if (tr.nextSibling?.classList?.contains('noteedit')) { tr.nextSibling.remove(); return; }
@@ -417,8 +509,8 @@ async function pDashboard(body) {
   clear(body).append(
     h('div', { class: 'grid g3' },
       kpi('Gesamtvermögen', money({ value: cash + depotVal, unit: 'EUR' })),
-      kpi('Verrechnungs-/Girokonten', money({ value: cash, unit: 'EUR' }), accounts.length + ' Konto/Konten'),
-      kpi('Depotwert', money({ value: depotVal, unit: 'EUR' }), allPos.length + ' Positionen'),
+      kpi('Verrechnungs-/Girokonten', money({ value: cash, unit: 'EUR' }), `${accounts.length} Konto/Konten`),
+      kpi('Depotwert', money({ value: depotVal, unit: 'EUR' }), `${allPos.length} Positionen`),
       kpi('Gewinn/Verlust gesamt', money({ value: pl, unit: 'EUR' }), depotBuy ? pct((pl / depotBuy) * 100) : '', sgn(pl)),
       kpi('Veränderung zum Vortag', money({ value: depotDay, unit: 'EUR' }), '', sgn(depotDay))),
     histCard,
@@ -433,30 +525,30 @@ function donut(items) {
     const a1 = a0 + (it.v / total) * Math.PI * 2 - 0.0001, big = a1 - a0 > Math.PI ? 1 : 0;
     const P = (R_, a) => [(R_ * Math.cos(a)).toFixed(2), (R_ * Math.sin(a)).toFixed(2)];
     const [x0, y0] = P(R, a0), [x1, y1] = P(R, a1), [x2, y2] = P(r, a1), [x3, y3] = P(r, a0);
-    svg.append(sv('path', { d: `M${x0} ${y0}A${R} ${R} 0 ${big} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${big} 0 ${x3} ${y3}Z`, class: 'pal' + (i % 10) }, sv('title', {}, it.label)));
+    svg.append(sv('path', { d: `M${x0} ${y0}A${R} ${R} 0 ${big} 1 ${x1} ${y1}L${x2} ${y2}A${r} ${r} 0 ${big} 0 ${x3} ${y3}Z`, class: 'pal' + (i % 10) }, sv('title', it.raw ? { translate: 'no' } : {}, it.label)));
     a0 = a1 + 0.0001;
   });
   return svg;
 }
 function allocationCard(pos, cash) {
-  let items = pos.map((p) => ({ label: p.instrument?.name || p.wkn, v: amt(p.currentValue) || 0 })).filter((i) => i.v > 0).sort((a, b) => b.v - a.v);
+  let items = pos.map((p) => ({ label: p.instrument?.name || p.wkn, v: amt(p.currentValue) || 0, raw: true })).filter((i) => i.v > 0).sort((a, b) => b.v - a.v);
   if (items.length > 8) { const rest = items.slice(7).reduce((s, i) => s + i.v, 0); items = [...items.slice(0, 7), { label: 'Sonstige', v: rest }]; }
   if (cash > 0) items.push({ label: 'Cash', v: cash });
   const total = items.reduce((s, i) => s + i.v, 0);
   return h('div', { class: 'card' }, h('h2', {}, 'Aufteilung'), !items.length ? h('div', { class: 'empty' }, 'Keine Daten') :
-    h('div', { class: 'row' }, donut(items), h('div', { class: 'legend' }, items.map((it, i) => h('div', { class: 'it' }, h('span', {}, h('span', { class: 'sw pal' + (i % 10) }), it.label), h('span', { class: 'num muted' }, num((it.v / total) * 100, 1) + ' %'))))));
+    h('div', { class: 'row' }, donut(items), h('div', { class: 'legend' }, items.map((it, i) => h('div', { class: 'it' }, h('span', {}, h('span', { class: 'sw pal' + (i % 10) }), it.raw ? nt(it.label) : it.label), h('span', { class: 'num muted' }, num((it.v / total) * 100, 1) + ' %'))))));
 }
 function moversCard(pos) {
   const rows = pos.map((p) => ({ p, d: amt(p.profitLossPrevDayAbs) || 0 })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 6);
   return h('div', { class: 'card' }, h('h2', {}, 'Größte Bewegungen heute'), !rows.length ? h('div', { class: 'empty' }, 'Keine Positionen') :
-    h('table', {}, h('tbody', {}, rows.map(({ p, d }) => h('tr', {}, h('td', {}, p.instrument?.name || p.wkn), h('td', { class: 'right num ' + sgn(d) }, money({ value: d, unit: 'EUR' })), h('td', { class: 'right num ' + sgn(d) }, pct(p.profitLossPrevDayRel?.percentString ? Number(p.profitLossPrevDayRel.percentString) : amt(p.profitLossPrevDayRel))))))));
+    h('table', {}, h('tbody', {}, rows.map(({ p, d }) => h('tr', {}, h('td', { translate: 'no' }, p.instrument?.name || p.wkn), h('td', { class: 'right num ' + sgn(d) }, money({ value: d, unit: 'EUR' })), h('td', { class: 'right num ' + sgn(d) }, pct(p.profitLossPrevDayRel?.percentString ? Number(p.profitLossPrevDayRel.percentString) : amt(p.profitLossPrevDayRel))))))));
 }
 
 // ---------- Konten ----------
 function accountsTable(accounts, compact, onPick) {
   if (!accounts.length) return h('div', { class: 'empty' }, 'Keine Konten');
   return h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Konto'), h('th', {}, 'IBAN'), h('th', { class: 'right' }, 'Saldo'), h('th', { class: 'right' }, 'Verfügbar'))),
-    h('tbody', {}, accounts.map((a) => h('tr', { class: onPick ? 'click' : '', onclick: onPick && (() => onPick(a)) }, h('td', {}, a.account?.accountType?.text || 'Konto', h('div', { class: 'small muted' }, a.account?.accountDisplayId || '')), h('td', { class: 'mono' }, a.account?.iban || '–'), h('td', { class: 'right num' }, money(a.balance)), h('td', { class: 'right num' }, money(a.availableCashAmount)))))));
+    h('tbody', {}, accounts.map((a) => h('tr', { class: onPick ? 'click' : '', onclick: onPick && (() => onPick(a)) }, h('td', {}, a.account?.accountType?.text ? nt(a.account.accountType.text) : 'Konto', h('div', { class: 'small muted', translate: 'no' }, a.account?.accountDisplayId || '')), h('td', { class: 'mono', translate: 'no' }, a.account?.iban || '–'), h('td', { class: 'right num' }, money(a.balance)), h('td', { class: 'right num' }, money(a.availableCashAmount)))))));
 }
 async function pKonten(body) {
   const acc = (await loadAccounts()).values || [];
@@ -494,11 +586,11 @@ async function showTx(area, a) {
     sum.textContent = `${rows.length} Umsätze · Eingänge ${num(inn)} € · Ausgänge ${num(out)} € · Saldo ${num(inn + out)} €`;
     clear(list).append(!rows.length ? h('div', { class: 'empty' }, 'Keine Umsätze im Zeitraum') : h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Datum'), h('th', {}, 'Beschreibung'), h('th', {}, 'Kategorie'), h('th', { class: 'right' }, 'Betrag'), h('th', {}, ''))),
       h('tbody', {}, rows.slice(0, 1500).map((t) => h('tr', { class: (t.bookingStatus === 'NOTBOOKED' ? 'pending' : '') + (focus?.dates?.includes(I.txDate(t)) ? ' hl' : '') }, h('td', { class: 'nowrap' }, t.bookingStatus === 'NOTBOOKED' ? 'vorgemerkt' : dfmt(t.bookingDate || t.valutaDate)),
-        h('td', {}, h('div', {}, counterparty(t).name || t.transactionType?.text || ''), h('div', { class: 'small muted' }, purpose(t)), noteView(t._key)),
+        h('td', {}, h('div', { translate: 'no' }, counterparty(t).name || t.transactionType?.text || ''), h('div', { class: 'small muted', translate: 'no' }, purpose(t)), noteView(t._key)),
         h('td', {}, h('span', { class: 'tag' }, t._cat), h('div', { class: 'small muted' }, t.transactionType?.text || '')),
         h('td', { class: 'right num nowrap ' + sgn(amt(t.amount)) }, money(t.amount)),
         h('td', { class: 'nowrap' }, canRules() ? h('button', { class: 'btn ghost', title: 'Notiz / Tags', 'aria-label': 'Notiz oder Tags bearbeiten', onclick: (ev) => editNote(ev.target.closest('tr'), t, draw) }, '✎') : null)))))));
-    clear(focusBar).append(focus ? h('div', { class: 'alert small info row between' }, h('span', {}, '🔎 Abo-Radar: ', h('b', {}, focus.name), ' – ', focus.text), h('button', { class: 'btn', onclick: () => { focus = null; draw(); } }, 'Filter aufheben')) : '');
+    clear(focusBar).append(focus ? h('div', { class: 'alert small info row between' }, h('span', {}, '🔎 Abo-Radar: ', h('b', { translate: 'no' }, focus.name), ' – ', focus.text), h('button', { class: 'btn', onclick: () => { focus = null; draw(); } }, 'Filter aufheben')) : '');
     if (focus) list.querySelector('tr.hl')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
   async function load() {
@@ -513,7 +605,7 @@ async function showTx(area, a) {
   }
   const name = () => `umsaetze_${a.account?.accountDisplayId || 'konto'}_${pp.get().from || ''}_${pp.get().to || ''}`;
   search.addEventListener('input', draw); dir.addEventListener('change', draw); cat.addEventListener('change', draw); stt.addEventListener('change', load);
-  clear(area).append(h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Umsätze – ', a.account?.accountDisplayId || ''), pp.el),
+  clear(area).append(h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Umsätze – ', nt(a.account?.accountDisplayId || '')), pp.el),
     h('div', { class: 'row' }, search, dir, cat, stt,
       h('button', { class: 'btn', onclick: () => csvDownload(COLS.accountTx(rules), filtered(), name()) }, 'CSV (Excel)'),
       h('button', { class: 'btn', onclick: () => download(toCsv(COLS.accountTx(rules), filtered(), 'intl'), name() + '_intl.csv', 'text/csv') }, 'CSV (international)'),
@@ -536,7 +628,7 @@ async function pDepot(body) {
       const val_ = (p) => sortKey.k === 'name' ? (p.instrument?.name || '') : sortKey.k === 'pl' ? (amt(p.profitLossPurchaseAbs) || 0) : sortKey.k === 'plr' ? Number(p.profitLossPurchaseRel?.percentString ?? amt(p.profitLossPurchaseRel) ?? 0) : (amt(p[sortKey.k]) || 0);
       const sorted = [...rows].sort((a, b) => { const x = val_(a), y = val_(b); return (x > y ? 1 : x < y ? -1 : 0) * sortKey.dir; });
       clear(tb).append(...sorted.map((p) => h('tr', { class: 'click', onclick: () => showPos(detail, d, p) },
-        h('td', {}, h('div', {}, p.instrument?.name || p.wkn), h('div', { class: 'small muted' }, [p.instrument?.isin, p.wkn, p.instrument?.staticData?.instrumentType].filter(Boolean).join(' · '))),
+        h('td', {}, h('div', { translate: 'no' }, p.instrument?.name || p.wkn), h('div', { class: 'small muted', translate: 'no' }, [p.instrument?.isin, p.wkn, p.instrument?.staticData?.instrumentType].filter(Boolean).join(' · '))),
         h('td', { class: 'right num' }, num(amt(p.quantity), 4).replace(/,?0+$/, '')),
         h('td', { class: 'right num' }, money(p.currentPrice?.price)), h('td', { class: 'right num' }, money(p.purchasePrice)),
         h('td', { class: 'right num' }, money(p.currentValue)),
@@ -544,7 +636,7 @@ async function pDepot(body) {
         h('td', { class: 'right num ' + sgn(amt(p.profitLossPurchaseAbs)) }, pct(p.profitLossPurchaseRel?.percentString != null ? Number(p.profitLossPurchaseRel.percentString) : amt(p.profitLossPurchaseRel))))));
     };
     const th = (label, k, r) => h('th', { class: (r ? 'right ' : '') + 'nowrap', 'aria-sort': 'none', style: null }, h('button', { class: 'btn ghost', onclick: () => { sortKey.dir = sortKey.k === k ? -sortKey.dir : -1; sortKey.k = k; fill(); } }, label));
-    body.append(h('div', { class: 'grid g3' }, kpi('Depotwert', money({ value: val, unit: 'EUR' }), 'Depot ' + (d.depotDisplayId || '')), kpi('Einstand', money({ value: buy, unit: 'EUR' })), kpi('Gewinn/Verlust', money({ value: val - buy, unit: 'EUR' }), buy ? pct(((val - buy) / buy) * 100) : '', sgn(val - buy))),
+    body.append(h('div', { class: 'grid g3' }, kpi('Depotwert', money({ value: val, unit: 'EUR' }), `Depot ${d.depotDisplayId || ''}`), kpi('Einstand', money({ value: buy, unit: 'EUR' })), kpi('Gewinn/Verlust', money({ value: val - buy, unit: 'EUR' }), buy ? pct(((val - buy) / buy) * 100) : '', sgn(val - buy))),
       h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Positionen'), rows.length ? h('button', { class: 'btn', onclick: () => csvDownload(COLS.positions(), rows, `depotbestand_${d.depotDisplayId || ''}_${iso(new Date())}`) }, 'Bestand als CSV') : null), !rows.length ? h('div', { class: 'empty' }, 'Depot ist leer') :
         h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, th('Wertpapier', 'name'), th('Stück', 'quantity', 1), h('th', { class: 'right' }, 'Kurs'), h('th', { class: 'right' }, 'Einstand/Stk.'), th('Wert', 'currentValue', 1), th('G/V', 'pl', 1), th('G/V %', 'plr', 1))), tb))),
       detail, depotTxCard(d));
@@ -554,7 +646,7 @@ async function pDepot(body) {
   depotExtras(extras, allPos);
 }
 async function showPos(area, d, p) {
-  clear(area).append(h('div', { class: 'card' }, h('h2', {}, p.instrument?.name || p.wkn), h('div', { class: 'row' }, h('span', { class: 'tag' }, 'WKN ' + p.wkn), p.instrument?.isin && h('span', { class: 'tag' }, p.instrument.isin),
+  clear(area).append(h('div', { class: 'card' }, h('h2', { translate: 'no' }, p.instrument?.name || p.wkn), h('div', { class: 'row' }, h('span', { class: 'tag', translate: 'no' }, 'WKN ' + p.wkn), p.instrument?.isin && h('span', { class: 'tag', translate: 'no' }, p.instrument.isin),
     S.st.tradingEnabled && isOwner() && h('button', { class: 'btn primary', onclick: () => { S.prefill = { depotId: d.depotId, instrumentId: p.instrument?.isin || p.wkn, side: 'SELL', quantity: p.availableQuantity?.value, name: p.instrument?.name, version: p.version }; go('handel'); } }, 'Verkaufen …')),
     h('p', { class: 'small muted' }, 'Verfügbar: ', money(p.availableQuantity), ' · Kurszeit: ', ts(p.currentPrice?.priceDateTime?.dateTime || p.currentPrice?.priceDateTime))));
   area.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -571,7 +663,7 @@ function depotTxCard(d) {
       const s = (xs) => xs.reduce((a, t) => a + Math.abs(amt(t.transactionValue) || 0), 0);
       sum.textContent = `${rows.length} Umsätze · ${buy.length} Käufe (${num(s(buy))} €) · ${sell.length} Verkäufe (${num(s(sell))} €)`;
       clear(list).append(!rows.length ? h('div', { class: 'empty' }, 'Keine Umsätze im Zeitraum') : h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Datum', 'Art', 'Wertpapier', 'Stück', 'Kurs', 'Wert'].map((x, i) => h('th', { class: i > 2 ? 'right' : '' }, x)))),
-        h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate || t.businessDate)), h('td', {}, h('span', { class: 'tag' }, typ(t))), h('td', {}, t.instrument?.name || t.instrumentId, h('div', { class: 'small muted' }, [t.instrument?.wkn, t.instrument?.isin].filter(Boolean).join(' · '))), h('td', { class: 'right num' }, money(t.quantity)), h('td', { class: 'right num' }, money(t.executionPrice)), h('td', { class: 'right num' }, money(t.transactionValue))))))));
+        h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate || t.businessDate)), h('td', {}, h('span', { class: 'tag' }, typ(t))), h('td', {}, nt(t.instrument?.name || t.instrumentId), h('div', { class: 'small muted', translate: 'no' }, [t.instrument?.wkn, t.instrument?.isin].filter(Boolean).join(' · '))), h('td', { class: 'right num' }, money(t.quantity)), h('td', { class: 'right num' }, money(t.executionPrice)), h('td', { class: 'right num' }, money(t.transactionValue))))))));
     } catch (e) { clear(list).append(h('div', { class: 'alert err' }, errMsg(e))); }
   }
   const card = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Depotumsätze'), pp.el),
@@ -626,9 +718,9 @@ async function pHandel(body) {
       const id = f.inst.value.trim(); const key = /^[A-Z]{2}[A-Z0-9]{10}$/i.test(id) ? 'isin' : /^[A-Z0-9]{6}$/i.test(id) ? 'wkn' : 'instrumentId';
       const dim = await get('/api/cd/orders/dimensions', { [key]: id });
       const venues = dim?.[0]?.venues || dim?.venues || (Array.isArray(dim) ? dim.flatMap((x) => x.venues || []) : []);
-      clear(venueSel).append(h('option', { value: '' }, 'Best-Ex (automatisch)'), ...venues.map((v) => h('option', { value: v.venueId }, `${v.name} (${v.country || ''})`)));
+      clear(venueSel).append(h('option', { value: '' }, 'Best-Ex (automatisch)'), ...venues.map((v) => h('option', { value: v.venueId, translate: 'no' }, `${v.name} (${v.country || ''})`)));
       const ins = await get(`/api/cd/instruments/${encodeURIComponent(id)}`).catch(() => null); const i = ins?.values?.[0] || ins;
-      clear(info).append(h('div', { class: 'alert info small' }, (i?.name || id) + ' – ' + venues.length + ' Handelsplätze'));
+      clear(info).append(h('div', { class: 'alert info small' }, nt(i?.name || id), ` – ${venues.length} Handelsplätze`));
     } catch (e) { clear(info).append(h('div', { class: 'alert err' }, errMsg(e))); }
   }
   const eur = (v) => ({ value: String(v).replace(',', '.'), unit: 'EUR' });
@@ -648,7 +740,7 @@ async function pHandel(body) {
     try {
       const cost = await api('POST', '/api/cd/orders/costindication', o).catch((e) => ({ data: null, err: e }));
       const v = await api('POST', '/api/trade/validate', { kind: 'create', order: o });
-      reviewModal({ title: (o.side === 'BUY' ? 'Kauf' : 'Verkauf') + ' bestätigen', order: o, cost: cost.data?.values?.[0] || cost.data?.[0], v, kind: 'create', after: () => clear(out) });
+      reviewModal({ title: o.side === 'BUY' ? 'Kauf bestätigen' : 'Verkauf bestätigen', order: o, cost: cost.data?.values?.[0] || cost.data?.[0], v, kind: 'create', after: () => clear(out) });
       clear(out);
     } catch (e) { clear(out).append(h('div', { class: 'alert err' }, errMsg(e), (e.msgs || []).filter((m) => m.severity !== 'ERROR').map((m) => h('div', { class: 'small' }, m.message)))); }
   }
@@ -667,12 +759,12 @@ function reviewModal({ title, order, cost, v, kind, after }) {
     btn.disabled = true; clear(res).append(h('span', { class: 'spinner' }), ch?.typ === 'P_TAN_PUSH' ? ' Bitte in der App freigeben …' : ' Sende …');
     try {
       const r = await api('POST', '/api/trade/execute', { txId: v.txId, confirm: true, tan: tan.value });
-      clear(res).append(h('div', { class: 'alert ok' }, 'Erfolgreich übermittelt.', r.result?.orderId ? ' Order-ID: ' + r.result.orderId : ''));
+      clear(res).append(h('div', { class: 'alert ok' }, 'Erfolgreich übermittelt.', r.result?.orderId ? ` Order-ID: ${r.result.orderId}` : ''));
       btn.remove(); setTimeout(() => { close(); after && after(); }, 2200);
     } catch (e) { clear(res).append(h('div', { class: 'alert err' }, errMsg(e))); }
   });
   bg.append(h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' }, h('h2', {}, title),
-    kind === 'create' ? h('table', {}, h('tbody', {}, ...[['Geschäftsart', order.side === 'BUY' ? 'Kauf' : 'Verkauf'], ['Instrument', order.instrumentId], ['Ordertyp', order.orderType], ['Stück', order.quantity?.value], ['Limit', order.limit ? money(order.limit) : '–'], ['Gültigkeit', order.validityType + (order.validity ? ' bis ' + dfmt(order.validity) : '')], ['Geschätzter Wert', cost?.expectedValue ? money(cost.expectedValue) : '–'], ['Gesamtkosten (ex-ante)', tc ? money(tc) + (cost.totalCostsRel?.percentString ? ' (' + cost.totalCostsRel.percentString + ' %)' : '') : 'nicht ermittelbar']].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b)))))
+    kind === 'create' ? h('table', {}, h('tbody', {}, ...[['Geschäftsart', order.side === 'BUY' ? 'Kauf' : 'Verkauf'], ['Instrument', order.instrumentId], ['Ordertyp', order.orderType], ['Stück', order.quantity?.value], ['Limit', order.limit ? money(order.limit) : '–'], ['Gültigkeit', order.validity ? `${order.validityType} bis ${dfmt(order.validity)}` : order.validityType], ['Geschätzter Wert', cost?.expectedValue ? money(cost.expectedValue) : '–'], ['Gesamtkosten (ex-ante)', tc ? money(tc) + (cost.totalCostsRel?.percentString ? ' (' + cost.totalCostsRel.percentString + ' %)' : '') : 'nicht ermittelbar']].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b)))))
       : h('p', {}, 'Order ', h('code', {}, order.orderId), ' (', order.instrumentId, ') wird gelöscht.'),
     (v.messages || []).map((m) => h('div', { class: 'alert small ' + (m.severity === 'ERROR' ? 'err' : 'info') }, m.message)),
     needsTan ? h('div', { class: 'field' }, h('label', {}, ch.typ === 'M_TAN' ? 'mobile TAN (SMS)' : 'photoTAN'), ch.challenge && ch.typ === 'P_TAN' ? h('img', { class: 'tanimg', alt: 'photoTAN', src: 'data:image/png;base64,' + ch.challenge }) : null, tan) : null,
@@ -722,7 +814,7 @@ async function pPost(body) {
     const prev = typeSel.value; const counts = new Map();
     docs.forEach((d) => { if (!d.advertisement || !noAds.checked) { const t = docType(d); counts.set(t, (counts.get(t) || 0) + 1); } });
     clear(typeSel).append(h('option', { value: '' }, `Alle Dokumentarten (${[...counts.values()].reduce((a, b) => a + b, 0)})`),
-      ...[...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => h('option', { value: t, selected: t === prev }, `${t} (${n})`)));
+      ...[...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => h('option', { value: t, selected: t === prev }, `${tx(t)} (${n})`)));
   }
 
   function filter() {
@@ -741,7 +833,7 @@ async function pPost(body) {
         const c = h('input', { type: 'checkbox', checked: picked.has(d.documentId), 'aria-label': 'auswählen' });
         c.addEventListener('change', () => { c.checked ? picked.add(d.documentId) : picked.delete(d.documentId); filter(); });
         return h('tr', {}, h('td', {}, c), h('td', { class: 'nowrap' }, dfmt(d.dateCreation)), h('td', { class: 'small muted' }, docType(d)),
-          h('td', {}, d.documentMetaData?.alreadyRead === false ? h('b', {}, d.name) : d.name, d.advertisement ? h('span', { class: 'tag' }, 'Werbung') : null),
+          h('td', {}, d.documentMetaData?.alreadyRead === false ? h('b', { translate: 'no' }, d.name) : nt(d.name), d.advertisement ? h('span', { class: 'tag' }, 'Werbung') : null),
           h('td', { class: 'nowrap' }, h('button', { class: 'btn', onclick: () => openDoc(d) }, 'Öffnen')));
       }))))));
   }
@@ -752,7 +844,7 @@ async function pPost(body) {
     const r = pp.get(); const t = typeSel.value;
     const label = [t || 'alle', r.from, r.to].filter(Boolean).join('_');
     dlBtn.disabled = true;
-    clear(msg).append(h('div', { class: 'alert info' }, h('span', { class: 'spinner' }), ` ${sel.length} Dokument(e) werden bei comdirect abgerufen` + (sel.length > 20 ? ' – das kann ein paar Minuten dauern' : '') + ' …'));
+    clear(msg).append(h('div', { class: 'alert info' }, h('span', { class: 'spinner' }), sel.length > 20 ? ` ${sel.length} Dokument(e) werden bei comdirect abgerufen – das kann ein paar Minuten dauern …` : ` ${sel.length} Dokument(e) werden bei comdirect abgerufen …`));
     try {
       const res = await api('POST', '/api/documents/download', { label, docs: sel.map((d) => ({ documentId: d.documentId, name: d.name, dateCreation: d.dateCreation, mimeType: d.mimeType })) }, { raw: true });
       if (!res.ok) { const j = await res.json().catch(() => ({})); if (j.reconnect) { await refreshState(); render(); } throw Object.assign(new Error(j.error || 'HTTP ' + res.status), { msgs: j.messages }); }
@@ -761,7 +853,7 @@ async function pPost(body) {
       const failed = Number(res.headers.get('x-failed-count') || 0);
       const blob = await res.blob();
       download(blob, name);
-      clear(msg).append(h('div', { class: failed ? 'alert warn' : 'alert ok' }, `Fertig: ${name} (${num(blob.size / 1024, 0)} KB)` + (failed ? ` – ${failed} Dokument(e) nicht abrufbar, siehe nicht_abrufbar.txt` : '')));
+      clear(msg).append(h('div', { class: failed ? 'alert warn' : 'alert ok' }, failed ? `Fertig: ${name} (${num(blob.size / 1024, 0)} KB) – ${failed} Dokument(e) nicht abrufbar, siehe nicht_abrufbar.txt` : `Fertig: ${name} (${num(blob.size / 1024, 0)} KB)`));
     } catch (e) { clear(msg).append(h('div', { class: 'alert err' }, errMsg(e))); }
     finally { dlBtn.disabled = false; }
   }
@@ -770,7 +862,7 @@ async function pPost(body) {
   async function openDoc(d) {
     const mime = d.mimeType === 'text/html' ? 'text/html' : 'application/pdf';
     const url = `/api/cd/documents/${d.documentId}/content?mime=${encodeURIComponent(mime)}`;
-    clear(view).append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', {}, d.name), h('a', { class: 'btn', href: url, download: d.name + (mime === 'text/html' ? '.html' : '.pdf') }, 'Herunterladen')), h('iframe', { class: 'pdf', src: url, title: d.name, sandbox: mime === 'text/html' ? '' : null })));
+    clear(view).append(h('div', { class: 'card' }, h('div', { class: 'row' }, h('h2', { translate: 'no' }, d.name), h('a', { class: 'btn', href: url, download: d.name + (mime === 'text/html' ? '.html' : '.pdf') }, 'Herunterladen')), h('iframe', { class: 'pdf', src: url, title: d.name, translate: 'no', sandbox: mime === 'text/html' ? '' : null })));
     view.scrollIntoView({ behavior: 'smooth' });
   }
 }
@@ -779,7 +871,7 @@ async function pPost(body) {
 async function pAnalyse(body) {
   const acc = (await loadAccounts()).values || []; let rules = await loadRules();
   if (!acc.length) return clear(body).append(h('div', { class: 'card empty' }, 'Keine Konten'));
-  const accSel = h('select', { 'aria-label': 'Konto' }, acc.map((a) => h('option', { value: a.accountId }, `${a.account?.accountType?.text || 'Konto'} ${a.account?.accountDisplayId || ''}`)));
+  const accSel = h('select', { 'aria-label': 'Konto' }, acc.map((a) => h('option', { value: a.accountId, translate: accTr(a) }, accText(a))));
   const pp = periodPicker('365d', () => run());
   const out = h('div');
   clear(body).append(h('div', { class: 'card noprint' }, h('div', { class: 'row between' }, h('div', { class: 'row' }, accSel, pp.el), h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => window.print() }, '🖶 Drucken / PDF'), h('button', { class: 'btn', onclick: () => go('export') }, 'Zum Export')))), out, ...(canRules() ? [rulesCard(() => { S.rules = null; go('analyse'); })] : []));
@@ -799,29 +891,29 @@ async function pAnalyse(body) {
       const pts = [...byDay.entries()].map(([x, y]) => ({ x, y })).filter((p) => (!r.from || p.x >= r.from) && (!r.to || p.x <= r.to)).sort((p, q) => p.x.localeCompare(q.x));
       const outCats = s.categories.filter((c) => c.sum < 0), inCats = s.categories.filter((c) => c.sum > 0).reverse();
       const detail = h('div');
-      const showCat = (c) => { const rows = tx.filter((t) => categorize(t, rules) === c); clear(detail).append(h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, c), h('button', { class: 'btn', onclick: () => csvDownload(COLS.accountTx(rules), rows, 'kategorie_' + c.replace(/\W+/g, '_')) }, 'CSV')), h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', {}, counterparty(t).name, h('div', { class: 'small muted' }, purpose(t))), h('td', { class: 'right num nowrap ' + sgn(amt(t.amount)) }, money(t.amount))))))))); detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+      const showCat = (c) => { const rows = tx.filter((t) => categorize(t, rules) === c); clear(detail).append(h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, c), h('button', { class: 'btn', onclick: () => csvDownload(COLS.accountTx(rules), rows, 'kategorie_' + c.replace(/\W+/g, '_')) }, 'CSV')), h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', { translate: 'no' }, counterparty(t).name, h('div', { class: 'small muted' }, purpose(t))), h('td', { class: 'right num nowrap ' + sgn(amt(t.amount)) }, money(t.amount))))))))); detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
       const recSum = rec.reduce((x, i) => x + i.perMonth, 0);
       clear(out).append(
         h('h2', { class: 'printonly' }, `Auswertung ${a.account?.accountDisplayId || ''} · ${pp.label()}`),
         h('div', { class: 'grid g3' },
-          kpi('Eingänge', money({ value: s.in, unit: 'EUR' }), s.months.length ? 'Ø ' + money({ value: s.in / s.months.length, unit: 'EUR' }) + ' / Monat' : '', 'pos'),
-          kpi('Ausgaben', money({ value: s.out, unit: 'EUR' }), s.months.length ? 'Ø ' + money({ value: s.out / s.months.length, unit: 'EUR' }) + ' / Monat' : '', 'neg'),
-          kpi('Überschuss', money({ value: s.net, unit: 'EUR' }), s.in ? 'Sparquote ' + pct((s.net / s.in) * 100) : '', sgn(s.net)),
-          kpi('Fixkosten (erkannt)', money({ value: recSum, unit: 'EUR' }), rec.length + ' wiederkehrende Zahlungen / Monat')),
+          kpi('Eingänge', money({ value: s.in, unit: 'EUR' }), s.months.length ? `Ø ${money({ value: s.in / s.months.length, unit: 'EUR' })} / Monat` : '', 'pos'),
+          kpi('Ausgaben', money({ value: s.out, unit: 'EUR' }), s.months.length ? `Ø ${money({ value: s.out / s.months.length, unit: 'EUR' })} / Monat` : '', 'neg'),
+          kpi('Überschuss', money({ value: s.net, unit: 'EUR' }), s.in ? `Sparquote ${pct((s.net / s.in) * 100)}` : '', sgn(s.net)),
+          kpi('Fixkosten (erkannt)', money({ value: recSum, unit: 'EUR' }), `${rec.length} wiederkehrende Zahlungen / Monat`)),
         h('div', { class: 'grid g2' },
           h('div', { class: 'card' }, h('h2', {}, 'Einnahmen & Ausgaben pro Monat'), s.months.length ? barChart(s.months) : h('div', { class: 'empty' }, 'Keine Daten'), h('div', { class: 'row small muted' }, h('span', { class: 'sw lg-in' }), 'Eingänge', h('span', { class: 'sw lg-out' }), 'Ausgaben')),
           h('div', { class: 'card' }, h('h2', {}, 'Kontostand'), lineChart(pts, 'Kontostand'))),
         h('div', { class: 'grid g2' },
-          h('div', { class: 'card' }, h('h2', {}, 'Ausgaben nach Kategorie'), outCats.length ? hbars(outCats.map((c) => ({ label: `${c.cat} (${c.count})`, v: c.sum, text: money({ value: c.sum, unit: 'EUR' }), neg: true, cls: 'neg', onclick: () => showCat(c.cat) })), -s.out) : h('div', { class: 'empty' }, '–')),
-          h('div', { class: 'card' }, h('h2', {}, 'Eingänge nach Kategorie'), inCats.length ? hbars(inCats.map((c) => ({ label: `${c.cat} (${c.count})`, v: c.sum, text: money({ value: c.sum, unit: 'EUR' }), cls: 'pos', onclick: () => showCat(c.cat) })), s.in) : h('div', { class: 'empty' }, '–'))),
+          h('div', { class: 'card' }, h('h2', {}, 'Ausgaben nach Kategorie'), outCats.length ? hbars(outCats.map((c) => ({ label: [c.cat, ` (${c.count})`], v: c.sum, text: money({ value: c.sum, unit: 'EUR' }), neg: true, cls: 'neg', onclick: () => showCat(c.cat) })), -s.out) : h('div', { class: 'empty' }, '–')),
+          h('div', { class: 'card' }, h('h2', {}, 'Eingänge nach Kategorie'), inCats.length ? hbars(inCats.map((c) => ({ label: [c.cat, ` (${c.count})`], v: c.sum, text: money({ value: c.sum, unit: 'EUR' }), cls: 'pos', onclick: () => showCat(c.cat) })), s.in) : h('div', { class: 'empty' }, '–'))),
         detail,
         canRules() ? assignCard(tx, rules, () => { S.rules = null; loadRules().then((r) => { rules = r; run(); }); }) : '',
         h('div', { class: 'grid g2' },
           h('div', { class: 'card' }, h('h2', {}, 'Wiederkehrende Zahlungen (Abos, Verträge)'), !rec.length ? h('div', { class: 'empty small' }, 'Keine erkannt – mind. 3 gleichartige Zahlungen im Zeitraum nötig.') :
             h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Empfänger', 'Rhythmus', 'Betrag', '/ Monat', 'Nächste ca.'].map((x, i) => h('th', { class: i >= 2 && i <= 3 ? 'right' : '' }, x)))),
-              h('tbody', {}, rec.map((x) => h('tr', {}, h('td', {}, x.name, x.directDebit ? h('span', { class: 'tag' }, 'Lastschrift') : null), h('td', {}, x.interval), h('td', { class: 'right num' }, money({ value: x.amount, unit: 'EUR' })), h('td', { class: 'right num' }, money({ value: x.perMonth, unit: 'EUR' })), h('td', { class: 'nowrap' }, dfmt(x.next))))),
+              h('tbody', {}, rec.map((x) => h('tr', {}, h('td', {}, nt(x.name), x.directDebit ? h('span', { class: 'tag' }, 'Lastschrift') : null), h('td', {}, x.interval), h('td', { class: 'right num' }, money({ value: x.amount, unit: 'EUR' })), h('td', { class: 'right num' }, money({ value: x.perMonth, unit: 'EUR' })), h('td', { class: 'nowrap' }, dfmt(x.next))))),
               h('tfoot', {}, h('tr', {}, h('th', { colspan: 3 }, 'Summe pro Monat'), h('th', { class: 'right num' }, money({ value: recSum, unit: 'EUR' })), h('th')))))),
-          h('div', { class: 'card' }, h('h2', {}, 'Größte Empfänger'), h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, s.parties.filter((p) => p.sum < 0).slice(0, 12).map((p) => h('tr', {}, h('td', {}, p.name), h('td', { class: 'right muted small' }, p.count + '×'), h('td', { class: 'right num neg' }, money({ value: p.sum, unit: 'EUR' }))))))))));
+          h('div', { class: 'card' }, h('h2', {}, 'Größte Empfänger'), h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, s.parties.filter((p) => p.sum < 0).slice(0, 12).map((p) => h('tr', {}, h('td', { translate: 'no' }, p.name), h('td', { class: 'right muted small' }, p.count + '×'), h('td', { class: 'right num neg' }, money({ value: p.sum, unit: 'EUR' }))))))))));
     } catch (e) { clear(out).append(h('div', { class: 'alert err' }, errMsg(e))); }
   }
   run();
@@ -867,8 +959,8 @@ function assignCard(tx, rules, onSaved) {
       if (cat === '__new') { cat = (prompt('Name der neuen Kategorie:') || '').trim(); if (!cat) return; }
       save([{ cat, dir: g.dir, word }], b);
     });
-    return h('tr', {}, h('td', { class: 'wide' }, kw, h('div', { class: 'small muted' }, counterparty(g.ex).name || '–', ' · ', purpose(g.ex).slice(0, 80))),
-      h('td', { class: 'small' }, auto ? h('span', { class: 'tag', title: 'automatisch geschätzt' }, '≈ ' + g.cur.cat) : h('span', { class: 'muted' }, g.cur.cat)),
+    return h('tr', {}, h('td', { class: 'wide' }, kw, h('div', { class: 'small muted', translate: 'no' }, counterparty(g.ex).name || '–', ' · ', purpose(g.ex).slice(0, 80))),
+      h('td', { class: 'small' }, auto ? h('span', { class: 'tag', title: 'automatisch geschätzt' }, '≈ ', g.cur.cat) : h('span', { class: 'muted' }, g.cur.cat)),
       h('td', { class: 'right muted small nowrap' }, g.n + '×'), h('td', { class: 'right num nowrap ' + sgn(g.sum) }, money({ value: g.sum, unit: 'EUR' })),
       h('td', {}, sel), h('td', {}, b));
   }));
@@ -926,7 +1018,7 @@ function rulesCard(onSaved) {
 async function pExport(body) {
   const acc = (await loadAccounts()).values || [];
   const pp = periodPicker('lastYear');
-  const cb = (k, label, on, hint) => { const i = h('input', { type: 'checkbox', checked: on, id: 'x-' + k }); return [k, i, h('label', { class: 'check', for: 'x-' + k }, i, h('span', {}, label, hint ? h('span', { class: 'small muted' }, ' – ' + hint) : null))]; };
+  const cb = (k, label, on, hint) => { const i = h('input', { type: 'checkbox', checked: on, id: 'x-' + k }); return [k, i, h('label', { class: 'check', for: 'x-' + k }, i, h('span', {}, label, hint ? h('span', { class: 'small muted' }, ' – ', hint) : null))]; };
   const items = [
     cb('accountTx', 'Kontoumsätze', true, 'je Konto eine Datei, inkl. Kategorie'),
     cb('depotTx', 'Depotumsätze', true, 'Käufe, Verkäufe, Ein-/Ausbuchungen'),
@@ -944,7 +1036,7 @@ async function pExport(body) {
   async function run(over = {}) {
     const r = pp.get();
     const payload = { from: r.from, to: r.to, format: fmt.value, accounts: accBoxes.filter(([, i]) => i.checked).map(([a]) => a.accountId), ...val(), ...over };
-    btn.disabled = true; clear(msg).append(h('div', { class: 'alert info' }, h('span', { class: 'spinner' }), ' Daten werden bei comdirect abgerufen und gepackt' + (payload.documents ? ' (Postbox-Dokumente einzeln, das kann einige Minuten dauern)' : '') + ' …'));
+    btn.disabled = true; clear(msg).append(h('div', { class: 'alert info' }, h('span', { class: 'spinner' }), payload.documents ? ' Daten werden bei comdirect abgerufen und gepackt (Postbox-Dokumente einzeln, das kann einige Minuten dauern) …' : ' Daten werden bei comdirect abgerufen und gepackt …'));
     try {
       const res = await api('POST', '/api/export', payload, { raw: true });
       if (!res.ok) { const j = await res.json().catch(() => ({})); if (j.reconnect) { await refreshState(); render(); } throw Object.assign(new Error(j.error || 'HTTP ' + res.status), { msgs: j.messages }); }
@@ -967,7 +1059,7 @@ async function pExport(body) {
     h('div', { class: 'grid g2' },
       h('div', { class: 'card' }, h('h2', {}, '1. Zeitraum'), pp.el, h('p', { class: 'small muted' }, 'Der Depotbestand ist immer der aktuelle Stand. Vorgemerkte Umsätze sind enthalten, wenn der Zeitraum bis heute reicht.'),
         h('h2', {}, '2. Format'), fmt,
-        acc.length > 1 ? h('div', {}, h('h2', { class: 'mt' }, 'Konten'), accBoxes.map(([a, i]) => h('label', { class: 'check' }, i, h('span', {}, `${a.account?.accountType?.text || 'Konto'} ${a.account?.accountDisplayId || ''}`)))) : null),
+        acc.length > 1 ? h('div', {}, h('h2', { class: 'mt' }, 'Konten'), accBoxes.map(([a, i]) => h('label', { class: 'check' }, i, h('span', { translate: accTr(a) }, accText(a))))) : null),
       h('div', { class: 'card' }, h('h2', {}, '3. Inhalte'), items.map((x) => x[2]),
         h('p', { class: 'small muted' }, 'Mehrere Dateien werden als ZIP geliefert. Die Daten werden nicht auf dem Server gespeichert.'))),
     h('div', { class: 'card' }, h('div', { class: 'row' }, btn), msg));
@@ -979,7 +1071,7 @@ const lvlCls = { green: 'pos', yellow: 'warnc', red: 'neg' };
 async function pPlanung(body) {
   const acc = (await loadAccounts()).values || [];
   if (!acc.length) return clear(body).append(h('div', { class: 'card empty' }, 'Keine Konten'));
-  const sel = h('select', { 'aria-label': 'Konto' }, h('option', { value: '' }, 'Alle Konten'), acc.map((a) => h('option', { value: a.accountId }, `${a.account?.accountType?.text || 'Konto'} ${a.account?.accountDisplayId || ''}`)));
+  const sel = h('select', { 'aria-label': 'Konto' }, h('option', { value: '' }, 'Alle Konten'), acc.map((a) => h('option', { value: a.accountId, translate: accTr(a) }, accText(a))));
   const out = h('div');
   clear(body).append(h('div', { class: 'card noprint' }, h('div', { class: 'row between' }, h('div', { class: 'row' }, sel, h('span', { class: 'small muted' }, 'Grundlage: die letzten 13 Monate. Umbuchungen zwischen eigenen Konten zählen nicht als Ausgabe.')), h('button', { class: 'btn', onclick: () => window.print() }, '🖶 Drucken'))), out);
   sel.addEventListener('change', run);
@@ -993,7 +1085,7 @@ async function pPlanung(body) {
       const booked = tx.filter((t) => t.bookingStatus !== 'NOTBOOKED');
       const fc = I.forecast(balance, booked, new Date());
       const bs = I.budgetStatus(tx, rules, cfg.budgets, new Date());
-      const alerts = I.radar(booked, new Date());
+      const alerts = I.radar(booked, new Date(), L.locale);
       const cur = bs.reduce((s, b) => s + b.cur, 0), prev = bs.reduce((s, b) => s + b.prev, 0);
       const reds = bs.filter((b) => b.level === 'red').length, yel = bs.filter((b) => b.level === 'yellow').length;
       clear(out).append(
@@ -1001,7 +1093,7 @@ async function pPlanung(body) {
           kpi('Prognose Monatsende', eurS(fc.end), `heute ${eurS(fc.start)} · tiefster Stand ${eurS(fc.low)}`, sgn(fc.end)),
           kpi('Ausgaben diesen Monat', eurS(-cur), `Vormonat gesamt ${eurS(-prev)}`, 'neg'),
           kpi('Budgets', reds ? `${reds} überschritten` : yel ? `${yel} knapp` : 'im Rahmen', `${bs.filter((b) => b.limit).length} Budgets gesetzt`, reds ? 'neg' : yel ? 'warnc' : 'pos'),
-          kpi('Abo-Radar', alerts.length ? `${alerts.length} Hinweis(e)` : 'unauffällig', alerts.filter((a) => a.level === 'warn').length + ' wichtig', alerts.some((a) => a.level === 'warn') ? 'neg' : '')),
+          kpi('Abo-Radar', alerts.length ? `${alerts.length} Hinweis(e)` : 'unauffällig', `${alerts.filter((a) => a.level === 'warn').length} wichtig`, alerts.some((a) => a.level === 'warn') ? 'neg' : '')),
         h('div', { class: 'grid g2' }, forecastCard(fc), radarCard(alerts, booked)),
         budgetCard(bs, cfg, run),
         goalsCard(cfg, acc, run),
@@ -1013,7 +1105,7 @@ async function pPlanung(body) {
 function forecastCard(fc) {
   return h('div', { class: 'card' }, h('h2', {}, 'Kontostand-Prognose bis Monatsende'), lineChart(fc.points, 'Prognose'),
     h('p', { class: 'small muted' }, `Bekannte Eingänge ${eurS(fc.sumIn)}, wiederkehrende Ausgaben ${eurS(fc.sumOut)}, variable Ausgaben ca. ${eurS(fc.varDaily)}/Tag × ${fc.remaining} Tage = ${eurS(-fc.varTotal)} (Durchschnitt der letzten 90 Tage).`),
-    fc.events.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, fc.events.map((e) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(e.d)), h('td', {}, e.name), h('td', { class: 'right num ' + sgn(e.a) }, eurS(e.a))))))) : h('div', { class: 'empty small' }, 'Bis Monatsende keine bekannten wiederkehrenden Buchungen mehr.'));
+    fc.events.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, fc.events.map((e) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(e.d)), h('td', { translate: 'no' }, e.name), h('td', { class: 'right num ' + sgn(e.a) }, eurS(e.a))))))) : h('div', { class: 'empty small' }, 'Bis Monatsende keine bekannten wiederkehrenden Buchungen mehr.'));
 }
 // Klick auf einen Radar-Hinweis: zu den passenden Buchungen in "Konten" springen
 function focusRadar(a, booked) {
@@ -1030,14 +1122,14 @@ function radarCard(alerts, booked = []) {
   const icon = { price: '↑', cheaper: '↓', new: '+', missing: '?', double: '‼', creditor: '★' };
   return h('div', { class: 'card' }, h('h2', {}, 'Abo- und Vertrags-Radar'),
     !alerts.length ? h('div', { class: 'empty small' }, 'Keine Auffälligkeiten: keine Preiserhöhungen, Doppelabbuchungen oder neuen Lastschrift-Empfänger.') :
-      h('div', { class: 'alerts' }, alerts.map((a) => h('button', { class: 'alert small linkalert ' + (a.level === 'warn' ? 'warn' : 'info'), title: 'Zu den Buchungen springen', disabled: !a.key, onclick: () => focusRadar(a, booked) }, h('b', {}, icon[a.type] + ' ' + (a.name || '')), ' – ', a.text, h('span', { class: 'go', 'aria-hidden': 'true' }, ' →')))),
+      h('div', { class: 'alerts' }, alerts.map((a) => h('button', { class: 'alert small linkalert ' + (a.level === 'warn' ? 'warn' : 'info'), title: 'Zu den Buchungen springen', disabled: !a.key, onclick: () => focusRadar(a, booked) }, h('b', {}, icon[a.type] + ' ', nt(a.name || '')), ' – ', a.text, h('span', { class: 'go', 'aria-hidden': 'true' }, ' →')))),
     h('p', { class: 'small muted' }, 'Erkennt Preiserhöhungen bei festen Beträgen, neue oder ausgebliebene wiederkehrende Zahlungen, mögliche Doppelabbuchungen (60 Tage) und erstmalige Lastschrift-Empfänger.'));
 }
 function budgetCard(bs, cfg, reload) {
   const edit = canRules(); const inputs = new Map();
   const m = iso(new Date()).slice(0, 7);
   const rows = bs.filter((b) => b.limit || b.cur || b.prev).map((b) => {
-    const inp = h('input', { type: 'number', min: 0, step: 'any', value: b.limit || '', placeholder: '–', class: 'numin', 'aria-label': 'Budget ' + b.cat, disabled: !edit });
+    const inp = h('input', { type: 'number', min: 0, step: 'any', value: b.limit || '', placeholder: '–', class: 'numin', 'aria-label': `Budget ${b.cat}`, disabled: !edit });
     inputs.set(b.cat, inp);
     const pctv = b.limit ? Math.round(b.used * 100) : null;
     const bar = h('div', { class: 'bar' + (b.level ? ' lv-' + b.level : '') }, h('i')); if (b.limit) bar.firstChild.style.width = Math.min(100, b.used * 100) + '%';
@@ -1045,7 +1137,7 @@ function budgetCard(bs, cfg, reload) {
     return h('tr', {}, h('td', {}, b.cat), h('td', {}, inp), h('td', { class: 'wide' }, h('div', { class: 'row between small' }, h('span', { class: 'num' }, eurS(b.cur)), pctv != null ? h('span', { class: 'num ' + lvlCls[b.level] }, pctv + ' %') : null), b.limit ? bar : null),
       h('td', { class: 'right' }, vs(b.prev)), h('td', { class: 'right' }, vs(b.ly)), h('td', { class: 'right small muted num' }, b.limit ? eurS(b.projected) : ''));
   });
-  return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, `Budgets ${I.monthLabel(m)}`),
+  return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, `Budgets ${I.monthLabel(m, L.locale)}`),
     edit ? h('button', { class: 'btn primary', onclick: async () => { const budgets = {}; for (const [c, i] of inputs) if (Number(i.value) > 0) budgets[c] = Number(i.value); try { await saveSettings({ budgets }); toast('Budgets gespeichert'); reload(); } catch (e) { toast(errMsg(e), true); } } }, 'Budgets speichern') : null),
     h('p', { class: 'small muted' }, 'Monatsgrenze je Kategorie eintragen. Ampel: grün im Plan, gelb ab 80 % oder wenn die Hochrechnung das Budget deutlich übersteigt, rot überschritten. Vergleich mit Vormonat und gleichem Monat im Vorjahr (grün = du gibst diesen Monat bisher weniger aus).'),
     rows.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'budgets' }, h('thead', {}, h('tr', {}, ['Kategorie', 'Budget €', 'Diesen Monat', 'Vormonat', 'Vorjahr', 'Hochrechnung'].map((x, i) => h('th', { class: i >= 3 ? 'right' : '' }, x)))), h('tbody', {}, rows))) : h('div', { class: 'empty small' }, 'Noch keine Ausgaben.'));
@@ -1058,13 +1150,13 @@ function goalsCard(cfg, acc, reload) {
     const s = I.goalStatus(g, bal, new Date());
     const bar = h('div', { class: 'bar' + (s.done ? ' lv-green' : '') }, h('i')); bar.firstChild.style.width = s.pct * 100 + '%';
     const aName = g.accountId ? acc.find((a) => a.accountId === g.accountId) : null;
-    return h('div', { class: 'goal' }, h('div', { class: 'row between' }, h('b', {}, g.name), h('span', { class: 'num' }, `${eurS(s.current)} von ${eurS(s.target)} · ${Math.round(s.pct * 100)} %`)), bar,
-      h('div', { class: 'row between small muted' }, h('span', {}, aName ? `verknüpft mit ${aName.account?.accountType?.text || 'Konto'} ${aName.account?.accountDisplayId || ''}` : 'manuell gepflegt', g.deadline ? ` · Ziel bis ${dfmt(g.deadline)}` : ''),
+    return h('div', { class: 'goal' }, h('div', { class: 'row between' }, h('b', { translate: 'no' }, g.name), h('span', { class: 'num' }, `${eurS(s.current)} von ${eurS(s.target)} · ${Math.round(s.pct * 100)} %`)), bar,
+      h('div', { class: 'row between small muted' }, h('span', {}, aName ? `verknüpft mit ${accText(aName)}` : 'manuell gepflegt', g.deadline ? ` · Ziel bis ${dfmt(g.deadline)}` : ''),
         h('span', {}, s.done ? '🎉 erreicht' : s.perMonth != null ? `nötig: ${eurS(s.perMonth)} / Monat (${s.months} Monate)` : `fehlen ${eurS(s.rest)}`)),
       edit ? h('div', { class: 'row' }, !g.accountId ? h('button', { class: 'btn ghost', onclick: () => { const v = prompt(`Bisher gespart für „${g.name}“ (€):`, String(g.saved || 0)); if (v == null) return; const next = goals.map((x, j) => (j === i ? { ...x, saved: Number(String(v).replace(',', '.')) || 0 } : x)); save(next); } }, 'Stand ändern') : null,
         h('button', { class: 'btn ghost', onclick: () => { if (confirm(`Sparziel „${g.name}“ löschen?`)) save(goals.filter((_, j) => j !== i)); } }, 'Löschen')) : null);
   });
-  const f = { name: h('input', { placeholder: 'Name, z. B. Urlaub', maxlength: 60 }), target: h('input', { type: 'number', min: 1, step: 'any', placeholder: 'Zielbetrag €', class: 'numin' }), acc: h('select', { 'aria-label': 'Konto' }, h('option', { value: '' }, 'manuell'), acc.map((a) => h('option', { value: a.accountId }, `${a.account?.accountType?.text || 'Konto'} ${a.account?.accountDisplayId || ''}`))), saved: h('input', { type: 'number', step: 'any', placeholder: 'bisher €', class: 'numin' }), dl: h('input', { type: 'date', 'aria-label': 'Zieldatum' }) };
+  const f = { name: h('input', { placeholder: 'Name, z. B. Urlaub', maxlength: 60 }), target: h('input', { type: 'number', min: 1, step: 'any', placeholder: 'Zielbetrag €', class: 'numin' }), acc: h('select', { 'aria-label': 'Konto' }, h('option', { value: '' }, 'manuell'), acc.map((a) => h('option', { value: a.accountId, translate: accTr(a) }, accText(a)))), saved: h('input', { type: 'number', step: 'any', placeholder: 'bisher €', class: 'numin' }), dl: h('input', { type: 'date', 'aria-label': 'Zieldatum' }) };
   return h('div', { class: 'card' }, h('h2', {}, 'Sparziele'),
     list.length ? list : h('div', { class: 'empty small' }, 'Noch keine Sparziele.'),
     edit ? h('form', { class: 'row mt', onsubmit: (ev) => { ev.preventDefault(); if (!f.name.value.trim() || !(Number(f.target.value) > 0)) return toast('Name und Zielbetrag angeben', true); save([...goals, { name: f.name.value.trim(), target: Number(f.target.value), accountId: f.acc.value, saved: Number(f.saved.value) || 0, deadline: f.dl.value }]); } },
@@ -1076,8 +1168,8 @@ function tagsCard(tx, notes) {
   return h('div', { class: 'card' }, h('h2', {}, 'Tags (13 Monate)'),
     !sum.length ? h('div', { class: 'empty small' }, 'Noch keine Tags. Unter „Konten“ kannst du jeden Umsatz mit ✎ mit Notiz und Tags versehen, z. B. #urlaub-2026 oder #steuer.') :
       h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Tag', 'Anzahl', 'Eingänge', 'Ausgaben', 'Saldo'].map((x, i) => h('th', { class: i ? 'right' : '' }, x)))),
-        h('tbody', {}, sum.map((s) => h('tr', { class: 'click', onclick: () => { const rows = tx.filter((t) => notes[I.txKey(t)]?.t?.includes(s.tag)); clear(det).append(h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', {}, counterparty(t).name, h('div', { class: 'small muted' }, notes[I.txKey(t)]?.n || purpose(t))), h('td', { class: 'right num ' + sgn(amt(t.amount)) }, money(t.amount)))))))); } },
-          h('td', {}, h('span', { class: 'tag tagc' }, '#' + s.tag)), h('td', { class: 'right' }, s.count), h('td', { class: 'right num pos' }, eurS(s.in)), h('td', { class: 'right num neg' }, eurS(s.out)), h('td', { class: 'right num ' + sgn(s.sum) }, eurS(s.sum))))))),
+        h('tbody', {}, sum.map((s) => h('tr', { class: 'click', onclick: () => { const rows = tx.filter((t) => notes[I.txKey(t)]?.t?.includes(s.tag)); clear(det).append(h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, rows.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', { translate: 'no' }, counterparty(t).name, h('div', { class: 'small muted' }, notes[I.txKey(t)]?.n || purpose(t))), h('td', { class: 'right num ' + sgn(amt(t.amount)) }, money(t.amount)))))))); } },
+          h('td', {}, h('span', { class: 'tag tagc', translate: 'no' }, '#' + s.tag)), h('td', { class: 'right' }, s.count), h('td', { class: 'right num pos' }, eurS(s.in)), h('td', { class: 'right num neg' }, eurS(s.out)), h('td', { class: 'right num ' + sgn(s.sum) }, eurS(s.sum))))))),
     det);
 }
 
@@ -1092,9 +1184,9 @@ async function depotExtras(box, positions) {
     const bz = cfg.tax?.basiszins?.[y] ?? cfg.tax?.basiszins?.[y - 1] ?? 2.53;
     const vp = I.vorabpauschale(positions, bz, fsa.rest);
     const cost = I.costSummary(tx, rules, y);
-    const al = I.allocation(positions, cfg.posMeta, cfg.targets);
+    const al = I.allocation(positions, cfg.posMeta, cfg.targets, L.locale);
     const maxM = Math.max(1, ...div.months.map((m) => m.paid + m.expected));
-    const cal = h('div', { class: 'cal' }, div.months.map((m, mi) => { const b = h('div', { class: 'calbar' }, h('i', { class: 'paid' }), h('i', { class: 'exp' })); b.children[0].style.height = (m.paid / maxM * 100) + '%'; b.children[1].style.height = (m.expected / maxM * 100) + '%'; return h('div', { class: 'calm', title: `${I.monthLabel(m.month)}: erhalten ${eurS(m.paid)}${m.expected ? ', erwartet ' + eurS(m.expected) : ''}` }, b, h('span', {}, mi % 3 === 0 ? m.month.slice(5) + '/' + m.month.slice(2, 4) : '')); }));
+    const cal = h('div', { class: 'cal' }, div.months.map((m, mi) => { const b = h('div', { class: 'calbar' }, h('i', { class: 'paid' }), h('i', { class: 'exp' })); b.children[0].style.height = (m.paid / maxM * 100) + '%'; b.children[1].style.height = (m.expected / maxM * 100) + '%'; return h('div', { class: 'calm', title: m.expected ? `${I.monthLabel(m.month, L.locale)}: erhalten ${eurS(m.paid)}, erwartet ${eurS(m.expected)}` : `${I.monthLabel(m.month, L.locale)}: erhalten ${eurS(m.paid)}` }, b, h('span', {}, mi % 3 === 0 ? m.month.slice(5) + '/' + m.month.slice(2, 4) : '')); }));
     clear(box).append(
       h('div', { class: 'grid g3' },
         kpi('Erträge letzte 12 Monate', eurS(div.last12), `erwartet nächste 12 Monate ca. ${eurS(div.upcoming.reduce((s, x) => s + x.a, 0))}`, 'pos'),
@@ -1102,13 +1194,13 @@ async function depotExtras(box, positions) {
         kpi(`Vorabpauschale ${y} (Schätzung)`, eurS(vp.tax), `steuerpflichtig ca. ${eurS(vp.taxable)} · Basiszins ${num(bz)} % · Abbuchung Anfang ${y + 1}`, vp.tax > 0 ? 'warnc' : '')),
       h('div', { class: 'grid g2' },
         h('div', { class: 'card' }, h('h2', {}, 'Dividenden- und Zinskalender'), cal, h('div', { class: 'row small muted' }, h('span', { class: 'sw lg-in' }), 'erhalten', h('span', { class: 'sw lg-exp' }), 'erwartet (gleiche Termine wie im Vorjahr)'),
-          div.upcoming.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, div.upcoming.slice(0, 12).map((x) => h('tr', {}, h('td', { class: 'nowrap' }, 'ca. ' + dfmt(x.d)), h('td', {}, x.name, h('div', { class: 'small muted' }, x.kind)), h('td', { class: 'right num pos' }, eurS(x.a))))))) : h('div', { class: 'empty small' }, 'Keine Erträge in den letzten 12 Monaten gefunden.')),
+          div.upcoming.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, div.upcoming.slice(0, 12).map((x) => h('tr', {}, h('td', { class: 'nowrap' }, `ca. ${dfmt(x.d)}`), h('td', {}, nt(x.name), h('div', { class: 'small muted' }, x.kind)), h('td', { class: 'right num pos' }, eurS(x.a))))))) : h('div', { class: 'empty small' }, 'Keine Erträge in den letzten 12 Monaten gefunden.')),
         h('div', { class: 'card' }, h('h2', {}, 'Vorabpauschale – Schätzung je Fonds'),
           vp.rows.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Fonds/ETF', 'Wert', 'Teilfreist.', 'Vorabp.', 'steuerpfl.'].map((x, i) => h('th', { class: i ? 'right' : '' }, x)))),
-            h('tbody', {}, vp.rows.map((r) => h('tr', {}, h('td', {}, r.name), h('td', { class: 'right num' }, eurS(r.value)), h('td', { class: 'right' }, Math.round(r.tf * 100) + ' %'), h('td', { class: 'right num' }, eurS(r.vp)), h('td', { class: 'right num' }, eurS(r.taxable))))))) : h('div', { class: 'empty small' }, 'Keine Fonds/ETFs im Depot.'),
+            h('tbody', {}, vp.rows.map((r) => h('tr', {}, h('td', { translate: 'no' }, r.name), h('td', { class: 'right num' }, eurS(r.value)), h('td', { class: 'right' }, Math.round(r.tf * 100) + ' %'), h('td', { class: 'right num' }, eurS(r.vp)), h('td', { class: 'right num' }, eurS(r.taxable))))))) : h('div', { class: 'empty small' }, 'Keine Fonds/ETFs im Depot.'),
           h('p', { class: 'small muted' }, 'Obergrenze: aktueller Wert × Basiszins × 0,7, abzüglich Teilfreistellung (Aktienfonds 30 %). Tatsächlich zählt der Wert am 1.1., gedeckelt auf den Wertzuwachs des Jahres und gemindert um Ausschüttungen. Steuer ≈ 26,375 % auf den Teil oberhalb des freien Freistellungsauftrags. Basiszins und Freistellungsauftrag stellst du unter „Steuern“ ein.'))),
       h('div', { class: 'grid g2' },
-        h('div', { class: 'card' }, h('h2', {}, `Bank- und Depotkosten ${y}`), kpi('Summe', eurS(cost.total), cost.items.length + ' Buchungen', 'neg'),
+        h('div', { class: 'card' }, h('h2', {}, `Bank- und Depotkosten ${y}`), kpi('Summe', eurS(cost.total), `${cost.items.length} Buchungen`, 'neg'),
           cost.kinds.length ? hbars(cost.kinds.map((k) => ({ label: k.kind, v: k.sum, text: eurS(k.sum), neg: true, cls: 'neg' })), -cost.total) : null,
           h('p', { class: 'small muted' }, 'Separat gebuchte Entgelte (Kontoführung, Depot, Zinsen …). Orderkosten stecken meist im Kaufbetrag – die genaue Aufstellung liefert die „Ex-post-Kosteninformation“ in der Postbox. Laufende Fondskosten (TER) werden vom Fondsvermögen abgezogen.')),
         allocCard(al, cfg)));
@@ -1117,29 +1209,30 @@ async function depotExtras(box, positions) {
 function allocCard(al, cfg) {
   const edit = canRules(); const card = h('div', { class: 'card' });
   const donutBlock = (title, items) => h('div', {}, h('h3', {}, title), h('div', { class: 'row' }, donut(items.map((x) => ({ label: x.label, v: x.v }))), h('div', { class: 'legend' }, items.map((it, i) => h('div', { class: 'it' }, h('span', {}, h('span', { class: 'sw pal' + (i % 10) }), it.label), h('span', { class: 'num muted' }, num(it.pct, 1) + ' %'))))));
-  const tgt = Object.fromEntries(I.REGIONS.map((r) => [r, h('input', { type: 'number', min: 0, max: 100, step: 'any', class: 'numin', value: cfg.targets?.[r] || '', placeholder: '–', disabled: !edit, 'aria-label': 'Ziel ' + r })]));
+  const tgt = Object.fromEntries(I.REGIONS.map((r) => [r, h('input', { type: 'number', min: 0, max: 100, step: 'any', class: 'numin', value: cfg.targets?.[r] || '', placeholder: '–', disabled: !edit, 'aria-label': `Ziel ${r}` })]));
   const meta = new Map();
   const posRows = al.rows.map((r) => {
-    const reg = h('select', { disabled: !edit, 'aria-label': 'Region ' + r.name }, h('option', { value: '' }, `automatisch (${I.autoRegion({ instrument: { name: r.name, isin: r.isin, staticData: { instrumentType: r.type === 'ETF' ? 'ETF' : r.type === 'Fonds' ? 'FUND' : '' } } })})`), I.REGIONS.map((x) => h('option', { value: x, selected: !r.regionAuto && r.region === x }, x)));
-    const sec = h('input', { value: cfg.posMeta?.[r.isin]?.sector || '', placeholder: r.sector, disabled: !edit, list: 'sectors', 'aria-label': 'Branche ' + r.name });
+    const autoReg = I.autoRegion({ instrument: { name: r.name, isin: r.isin, staticData: { instrumentType: r.type === 'ETF' ? 'ETF' : r.type === 'Fonds' ? 'FUND' : '' } } });
+    const reg = h('select', { disabled: !edit, 'aria-label': `Region ${r.name}` }, h('option', { value: '' }, `automatisch (${autoReg})`), I.REGIONS.map((x) => h('option', { value: x, selected: !r.regionAuto && r.region === x }, x)));
+    const sec = h('input', { value: cfg.posMeta?.[r.isin]?.sector || '', placeholder: r.sector, disabled: !edit, list: 'sectors', 'aria-label': `Branche ${r.name}` });
     meta.set(r.isin, [reg, sec]);
-    return h('tr', {}, h('td', {}, r.name, h('div', { class: 'small muted' }, r.type)), h('td', {}, reg), h('td', {}, sec));
+    return h('tr', {}, h('td', {}, nt(r.name), h('div', { class: 'small muted' }, r.type)), h('td', {}, reg), h('td', {}, sec));
   });
   const save = async () => {
     const targets = {}; for (const [r, i] of Object.entries(tgt)) if (Number(i.value) > 0) targets[r] = Number(i.value);
     const posMeta = {}; for (const [isin, [reg, sec]] of meta) if (reg.value || sec.value.trim()) posMeta[isin] = { region: reg.value, sector: sec.value.trim() };
     try { await saveSettings({ targets, posMeta }); toast('Aufteilung gespeichert'); go('depot'); } catch (e) { toast(errMsg(e), true); }
   };
-  card.append(h('h2', {}, 'Aufteilung & Zielverteilung'),
+  card.append(...[h('h2', {}, 'Aufteilung & Zielverteilung'),
     h('div', { class: 'grid g2 tight' }, donutBlock('Nach Region', al.region), donutBlock('Nach Art', al.type)),
     al.sector.length > 1 ? donutBlock('Nach Branche', al.sector) : null,
     al.hints.length ? h('div', { class: 'alerts mt' }, al.hints.map((x) => h('div', { class: 'alert small ' + (Math.abs(x.diffPct) >= 10 ? 'warn' : 'info') }, x.text))) : (al.tgtSum ? h('div', { class: 'alert small info mt' }, 'Alle Regionen liegen höchstens 5 Prozentpunkte neben dem Ziel. 👍') : null),
     h('details', { class: 'mt' }, h('summary', {}, 'Zielverteilung und Zuordnung bearbeiten'),
       h('p', { class: 'small muted' }, 'Die comdirect-API liefert keine Regionen/Branchen. Sie werden aus Name und ISIN geschätzt (z. B. „MSCI World“ → Welt) – hier kannst du sie korrigieren und Zielanteile festlegen. Ab 5 Prozentpunkten Abweichung erscheint ein Hinweis zum Umschichten.'),
-      h('div', { class: 'row wrap' }, I.REGIONS.map((r) => h('label', { class: 'field small' }, r + ' %', tgt[r]))),
+      h('div', { class: 'row wrap' }, I.REGIONS.map((r) => h('label', { class: 'field small' }, r, ' %', tgt[r]))),
       h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Wertpapier', 'Region', 'Branche'].map((x) => h('th', {}, x)))), h('tbody', {}, posRows))),
       h('datalist', { id: 'sectors' }, ['Technologie', 'Gesundheit', 'Finanzen', 'Industrie', 'Konsum', 'Energie', 'Versorger', 'Immobilien', 'Rohstoffe', 'Telekommunikation', 'breit gestreut'].map((x) => h('option', { value: x }))),
-      edit ? h('button', { class: 'btn primary', onclick: save }, 'Speichern') : null));
+      edit ? h('button', { class: 'btn primary', onclick: save }, 'Speichern') : null)].filter((x) => x != null));
   return card;
 }
 
@@ -1178,14 +1271,15 @@ async function pSteuern(body) {
           h('div', { class: 'row' }, h('label', { class: 'check' }, docs, h('span', {}, 'Postbox-Dokumente beilegen')), btn), msg,
           new Date().getMonth() < 3 && y === cy - 1 ? h('div', { class: 'alert info small mt' }, 'Die Jahressteuerbescheinigung erscheint meist bis Ende März. Fehlt sie im Paket, später erneut erstellen.') : null),
         checklistCard(y, groups, cfg, edit),
-        h('div', { class: 'grid g3' }, groups.filter((g) => g.items.length).map((g) => kpi(g.label, eurS(g.sum), g.items.length + ' Zahlung(en) · ' + g.anlage, sgn(g.sum)))),
+        h('div', { class: 'grid g3' }, groups.filter((g) => g.items.length).map((g) => kpi(g.label, eurS(g.sum), `${g.items.length} Zahlung(en) · ${g.anlage}`, sgn(g.sum)))),
         h('div', { class: 'card' }, h('h2', {}, 'Einstellungen'),
           h('div', { class: 'row wrap' }, h('label', { class: 'field small' }, 'Freistellungsauftrag bei comdirect (€)', fsaIn), h('label', { class: 'field small' }, `Basiszins ${y} (%)`, bzIn),
             edit ? h('button', { class: 'btn', onclick: async () => { const basiszins = { ...(cfg.tax?.basiszins || {}) }; if (bzIn.value !== '') basiszins[y] = Number(bzIn.value); else delete basiszins[y]; try { await saveSettings({ tax: { fsa: Number(fsaIn.value), basiszins } }); toast('Gespeichert'); run(); } catch (e) { toast(errMsg(e), true); } } }, 'Speichern') : null),
-          h('p', { class: 'small muted' }, `Kapitalerträge ${y}: ${eurS(fsa.income)} – Freistellungsauftrag ${fsa.exceeded ? 'ausgeschöpft' : 'frei: ' + eurS(fsa.rest)}. Den Basiszins für die Vorabpauschale veröffentlicht das Bundesfinanzministerium jeweils im Januar (2024: 2,29 %, 2025: 2,53 %).`)),
+          h('p', { class: 'small muted' }, `Kapitalerträge ${y}: ${eurS(fsa.income)}`, ' – ', fsa.exceeded ? 'Freistellungsauftrag ausgeschöpft.' : `Freistellungsauftrag frei: ${eurS(fsa.rest)}.`, ' ',
+            'Den Basiszins für die Vorabpauschale veröffentlicht das Bundesfinanzministerium jeweils im Januar (2024: 2,29 %, 2025: 2,53 %).')),
         ...groups.filter((g) => g.items.length).map((g) => h('details', { class: 'card' }, h('summary', {}, h('b', {}, g.label), ` – ${g.items.length} × · ${eurS(g.sum)}`),
           h('p', { class: 'small muted' }, h('b', {}, g.anlage), ' – ', g.hint || ''),
-          h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, g.items.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', {}, counterparty(t).name, h('div', { class: 'small muted' }, purpose(t)), noteView(I.txKey(t))), h('td', { class: 'right num ' + sgn(amt(t.amount)) }, money(t.amount))))))))),
+          h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, g.items.map((t) => h('tr', {}, h('td', { class: 'nowrap' }, dfmt(t.bookingDate)), h('td', {}, nt(counterparty(t).name, 'div'), h('div', { class: 'small muted', translate: 'no' }, purpose(t)), noteView(I.txKey(t))), h('td', { class: 'right num ' + sgn(amt(t.amount)) }, money(t.amount))))))))),
         h('div', { class: 'card' }, h('h2', {}, 'Ausblick: Steuererklärung automatisieren'),
           h('p', { class: 'small muted' }, 'Dieses Paket ist der erste Baustein: Zahlungen sind vorsortiert und Belege gesammelt. Nächste Schritte wären: Belege aus Paperless (Rechnungen, Spendenquittungen, Lohnsteuerbescheinigung) automatisch per KI auslesen und den Bereichen zuordnen, daraus die Werte der Anlagen (N, KAP, Sonderausgaben, § 35a) vorbefüllen und am Ende als DATEV-/CSV-Export für den Steuerberater oder über die ELSTER-Schnittstelle (ERiC) einreichen.')));
     } catch (e) { clear(out).append(h('div', { class: 'alert err' }, errMsg(e))); }
@@ -1217,7 +1311,7 @@ function checklistCard(y, groups, cfg, edit) {
       const its = st.items.filter((i) => i.sec === sec && (showAll || i.relevant));
       if (!its.length) return null;
       return h('div', { class: 'cksec' }, h('h3', {}, sec), its.map((it) => {
-        const sel = h('select', { 'aria-label': 'Stand: ' + it.label, disabled: !edit, class: 'ckstate s-' + (it.state || 'open') },
+        const sel = h('select', { 'aria-label': `Stand: ${it.label}`, disabled: !edit, class: 'ckstate s-' + (it.state || 'open') },
           [['', 'offen'], ['done', 'erledigt'], ['na', 'nicht relevant']].map(([v, l]) => h('option', { value: v, selected: it.state === v }, l)));
         sel.addEventListener('change', () => {
           const yc = { ...(check[y] || {}) }; if (sel.value) yc[it.id] = sel.value; else delete yc[it.id];
@@ -1250,12 +1344,12 @@ async function pAutomatik(body) {
   const reports = await get('/api/reports').catch(() => []);
   const archive = h('div', { class: 'card' }, h('h2', {}, 'Monatsberichte (Archiv)'),
     !reports.length ? h('div', { class: 'empty small' }, 'Noch keine Berichte. Sie entstehen automatisch zum Monatswechsel oder per „Bericht jetzt erstellen“.') :
-      h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, reports.map((m) => h('tr', {}, h('td', {}, I.monthLabel(m)), h('td', { class: 'right' }, h('a', { class: 'btn ghost', href: `/api/reports/${m}`, target: '_blank', rel: 'noopener' }, 'Öffnen'), ' ', h('a', { class: 'btn ghost', href: `/api/reports/${m}?dl=1` }, 'Download'))))))));
+      h('div', { class: 'tablewrap' }, h('table', {}, h('tbody', {}, reports.map((m) => h('tr', {}, h('td', {}, I.monthLabel(m, L.locale)), h('td', { class: 'right' }, h('a', { class: 'btn ghost', href: `/api/reports/${m}`, target: '_blank', rel: 'noopener' }, 'Öffnen'), ' ', h('a', { class: 'btn ghost', href: `/api/reports/${m}?dl=1` }, 'Download'))))))));
   const lastMonth = I.addMonths(iso(new Date()).slice(0, 7), -1);
   const mIn = h('input', { type: 'month', value: lastMonth, max: iso(new Date()).slice(0, 7), 'aria-label': 'Monat' });
   const createRow = (extra = []) => h('div', { class: 'row' }, mIn, ...extra, h('button', { class: 'btn primary', onclick: async (ev) => {
     const b = ev.target; b.disabled = true; const opts = Object.fromEntries(extra.filter((x) => x.querySelector).map((x) => [x.dataset.k, x.querySelector('input').checked]));
-    try { if (!S.st.bank?.loggedIn) throw new Error('Bitte erst mit comdirect verbinden (z. B. Übersicht öffnen).'); const r = await api('POST', '/api/reports/create', { month: mIn.value, ...opts }); toast(`Bericht ${I.monthLabel(r.month)} erstellt${r.delivered?.length ? ' – ' + r.delivered.join(', ') : ''}`); go('automatik'); }
+    try { if (!S.st.bank?.loggedIn) throw new Error('Bitte erst mit comdirect verbinden (z. B. Übersicht öffnen).'); const r = await api('POST', '/api/reports/create', { month: mIn.value, ...opts }); toast(r.delivered?.length ? `Bericht ${I.monthLabel(r.month, L.locale)} erstellt – ${r.delivered.join(' · ')}` : `Bericht ${I.monthLabel(r.month, L.locale)} erstellt`); go('automatik'); }
     catch (e) { toast(errMsg(e), true); b.disabled = false; } } }, 'Bericht jetzt erstellen'));
   if (!isOwner()) { body.append(canRules() ? h('div', { class: 'card' }, h('h2', {}, 'Monatsbericht erstellen'), createRow()) : '', archive); return; }
 
@@ -1279,7 +1373,7 @@ async function pAutomatik(body) {
     await api('PUT', '/api/automation', body_); P.token.value = ''; Ml.pass.value = '';
   };
   const act = (label, fn, cls = 'btn') => h('button', { class: cls, type: 'button', onclick: async (ev) => { const b = ev.target; b.disabled = true; try { await fn(); } catch (e) { toast(errMsg(e), true); } finally { b.disabled = false; } } }, label);
-  const logBox = h('div', { class: 'tablewrap' }, !a.log.length ? h('div', { class: 'empty small' }, 'Noch keine Läufe.') : h('table', {}, h('tbody', {}, a.log.map((l) => h('tr', {}, h('td', { class: 'nowrap small' }, new Date(l.t).toLocaleString('de-DE')), h('td', {}, h('span', { class: 'tag' }, l.kind === 'paperless' ? 'Paperless' : 'Bericht')), h('td', { class: 'small ' + (l.ok ? '' : 'neg') }, l.text))))));
+  const logBox = h('div', { class: 'tablewrap' }, !a.log.length ? h('div', { class: 'empty small' }, 'Noch keine Läufe.') : h('table', {}, h('tbody', {}, a.log.map((l) => h('tr', {}, h('td', { class: 'nowrap small' }, new Date(l.t).toLocaleString(L.locale)), h('td', {}, h('span', { class: 'tag' }, l.kind === 'paperless' ? 'Paperless' : 'Bericht')), h('td', { class: 'small ' + (l.ok ? '' : 'neg') }, l.text))))));
   body.append(
     h('div', { class: 'alert info' }, h('b', {}, 'So läuft die Automatik: '), 'Sobald du (oder ein anderer Benutzer) die Verbindung zu comdirect per Push-TAN freigibst, überträgt die App neue Postbox-Dokumente an Paperless und erstellt – ab dem 1. eines Monats – den Bericht für den Vormonat. Einmal am Tag verbinden reicht. Zugangsdaten für Paperless und Mail liegen verschlüsselt im Tresor.'),
     h('div', { class: 'grid g2' },
@@ -1296,12 +1390,12 @@ async function pAutomatik(body) {
           act('Liste zurücksetzen', async () => { if (!confirm('Übertragungsliste leeren? Beim nächsten Lauf werden alle Dokumente (ab dem Datum oben) erneut übertragen – Paperless erkennt Duplikate meist selbst.')) return; await api('POST', '/api/automation/paperless/reset', {}); go('automatik'); }))),
       h('div', {},
         h('div', { class: 'card' }, h('h2', {}, 'Monatsbericht (PDF)'), chk(R.enabled, 'Am Monatsanfang automatisch für den Vormonat erstellen'), chk(R.mail, 'per Mail verschicken'), chk(R.paperless, 'an Paperless übergeben (Dokumenttyp „Monatsbericht“)'),
-          h('p', { class: 'small muted' }, `Inhalt: Ein-/Ausgaben mit Vormonat und Vorjahr, Kategorien, Budgets, Abo-Radar, größte Ausgaben, Depot, Erträge und Sparziele. Zuletzt automatisch: ${a.lastReport ? I.monthLabel(a.lastReport) : '–'}.`),
+          h('p', { class: 'small muted' }, `Inhalt: Ein-/Ausgaben mit Vormonat und Vorjahr, Kategorien, Budgets, Abo-Radar, größte Ausgaben, Depot, Erträge und Sparziele. Zuletzt automatisch: ${a.lastReport ? I.monthLabel(a.lastReport, L.locale) : '–'}.`),
           h('div', { class: 'row' }, act('Speichern', async () => { await saveAll(); toast('Gespeichert'); }, 'btn primary')),
           h('h3', { class: 'mt' }, 'Einmalig erstellen'), createRow([h('label', { class: 'check', 'data-k': 'mail' }, h('input', { type: 'checkbox' }), h('span', {}, 'mailen')), h('label', { class: 'check', 'data-k': 'paperless' }, h('input', { type: 'checkbox' }), h('span', {}, 'an Paperless'))])),
         h('div', { class: 'card' }, h('h2', {}, 'Mailversand'), fld('SMTP-Server', Ml.host), h('div', { class: 'row' }, fld('Port', Ml.port), fld('Verschlüsselung', Ml.security)), fld('Benutzer', Ml.user), fld('Passwort', Ml.pass, 'bei Gmail/Outlook ein App-Passwort verwenden'),
           fld('Absender', Ml.from), fld('Empfänger', Ml.to), chk(Ml.insecure, 'Zertifikat nicht prüfen (nur für eigene Mailserver)'),
-          h('div', { class: 'row' }, act('Speichern', async () => { await saveAll(); toast('Gespeichert'); }, 'btn primary'), act('Testmail senden', async () => { await saveAll(); const r = await api('POST', '/api/automation/mail/test', {}); toast('Testmail an ' + r.to.join(', ') + ' verschickt'); }))))),
+          h('div', { class: 'row' }, act('Speichern', async () => { await saveAll(); toast('Gespeichert'); }, 'btn primary'), act('Testmail senden', async () => { await saveAll(); const r = await api('POST', '/api/automation/mail/test', {}); toast(`Testmail an ${r.to.join(', ')} verschickt`); }))))),
     h('div', { class: 'grid g2' }, archive, h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h2', {}, 'Protokoll'), a.running ? h('span', { class: 'pill' }, h('span', { class: 'spinner' }), ' läuft') : null), logBox)));
 }
 
@@ -1314,12 +1408,12 @@ async function pSicherheit(body) {
       h('h2', {}, title), els.map(([k, e], i) => h('div', { class: 'field' }, h('label', {}, fields[i][1]), e)), msg, h('button', { class: 'btn primary', type: 'submit' }, 'Speichern'));
   };
   const audit = h('div', { class: 'card' }, h('h2', {}, 'Protokoll (ohne Geheimnisse)'), h('button', { class: 'btn', onclick: async (ev) => {
-    const j = await api('GET', '/api/audit'); ev.target.replaceWith(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Zeit', 'Ereignis', 'IP', 'Details'].map((x) => h('th', {}, x)))), h('tbody', {}, j.data.map((l) => h('tr', {}, h('td', { class: 'nowrap small' }, new Date(l.t).toLocaleString('de-DE')), h('td', {}, l.event), h('td', { class: 'mono small' }, l.ip || ''), h('td', { class: 'small muted' }, JSON.stringify(Object.fromEntries(Object.entries(l).filter(([k]) => !['t', 'event', 'ip'].includes(k)))))))))));
+    const j = await api('GET', '/api/audit'); ev.target.replaceWith(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Zeit', 'Ereignis', 'IP', 'Details'].map((x) => h('th', {}, x)))), h('tbody', {}, j.data.map((l) => h('tr', {}, h('td', { class: 'nowrap small' }, new Date(l.t).toLocaleString(L.locale)), h('td', {}, l.event), h('td', { class: 'mono small' }, l.ip || ''), h('td', { class: 'small muted' }, JSON.stringify(Object.fromEntries(Object.entries(l).filter(([k]) => !['t', 'event', 'ip'].includes(k)))))))))));
   } }, 'Anzeigen'));
   if (!isOwner()) {
     const u = S.st.user;
     body.append(h('div', { class: 'grid g2' },
-      h('div', { class: 'card' }, h('h2', {}, 'Dein Zugang'), h('table', {}, h('tbody', {}, [['Benutzer', u.name], ['Rolle', u.roleText], ['Darf', u.role === 'member' ? 'alles ansehen, exportieren, Kategorien bearbeiten' : 'alles ansehen und exportieren'], ['Darf nicht', 'Benutzer verwalten, Zugangsdaten ändern, handeln'], ['Auto-Sperre nach', S.st.autoLockMin + ' Minuten Inaktivität']].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b))))),
+      h('div', { class: 'card' }, h('h2', {}, 'Dein Zugang'), h('table', {}, h('tbody', {}, [['Benutzer', nt(u.name)], ['Rolle', u.roleText], ['Darf', u.role === 'member' ? 'alles ansehen, exportieren, Kategorien bearbeiten' : 'alles ansehen und exportieren'], ['Darf nicht', 'Benutzer verwalten, Zugangsdaten ändern, handeln'], ['Auto-Sperre nach', `${S.st.autoLockMin} Minuten Inaktivität`]].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b))))),
         h('p', { class: 'small muted' }, 'Die Verbindung zu comdirect wird per Push-TAN auf dem Handy des Kontoinhabers freigegeben.'),
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: lockNow }, '⎋ Abmelden'))),
       passForm('Eigene Passphrase ändern', [['passphrase', 'Aktuelle Passphrase'], ['newPassphrase', 'Neue Passphrase (mind. 12 Zeichen)']], async (v) => { await api('POST', '/api/me/passphrase', v); toast('Passphrase geändert'); })),
@@ -1327,7 +1421,7 @@ async function pSicherheit(body) {
     return;
   }
   body.append(sessionsCard(), h('div', { class: 'grid g2' },
-    h('div', { class: 'card' }, h('h2', {}, 'Status'), h('table', {}, h('tbody', {}, [['Auto-Sperre nach', S.st.autoLockMin + ' Minuten Inaktivität'], ['Handel', S.st.tradingEnabled ? 'aktiviert' : 'deaktiviert (empfohlen)'], ['Verschlüsselung', 'AES-256-GCM, scrypt (N=2¹⁷)'], ['Tokens', 'nur im Arbeitsspeicher']].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b))))),
+    h('div', { class: 'card' }, h('h2', {}, 'Status'), h('table', {}, h('tbody', {}, [['Auto-Sperre nach', `${S.st.autoLockMin} Minuten Inaktivität`], ['Handel', S.st.tradingEnabled ? 'aktiviert' : 'deaktiviert (empfohlen)'], ['Verschlüsselung', 'AES-256-GCM, scrypt (N=2¹⁷)'], ['Tokens', 'nur im Arbeitsspeicher']].map(([a, b]) => h('tr', {}, h('td', { class: 'muted' }, a), h('td', {}, b))))),
       h('div', { class: 'row' }, S.st.bank?.loggedIn ? h('button', { class: 'btn', onclick: async () => { await api('POST', '/api/bank/logout', {}); await refreshState(); go('sicherheit'); toast('comdirect-Sitzung beendet'); } }, 'comdirect-Sitzung beenden') : null, h('button', { class: 'btn', onclick: lockNow }, '🔒 Jetzt sperren'),
         h('button', { class: 'btn', onclick: async () => { if (!confirm('Gespeicherten Vermögensverlauf endgültig löschen?')) return; await api('POST', '/api/history/clear', {}); toast('Verlauf gelöscht'); } }, 'Vermögensverlauf löschen'))),
     passForm('Passphrase ändern', [['passphrase', 'Aktuelle Passphrase'], ['newPassphrase', 'Neue Passphrase (mind. 12 Zeichen)']], async (v) => { await api('POST', '/api/vault/passphrase', v); toast('Passphrase geändert'); }),
@@ -1339,16 +1433,19 @@ async function pSicherheit(body) {
 const ago = (iso) => {
   if (!iso) return '–';
   const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 60) return 'gerade eben'; if (s < 3600) return `vor ${Math.round(s / 60)} min`; if (s < 86400) return `vor ${Math.round(s / 3600)} h`;
-  if (s < 86400 * 30) return `vor ${Math.round(s / 86400)} Tag(en)`; return new Date(iso).toLocaleDateString('de-DE');
+  if (s < 60) return 'gerade eben';
+  // relative Zeit im Format der Sprache („vor 5 Min.“, „5 min ago“ …)
+  const rel = (n, u) => { try { return new Intl.RelativeTimeFormat(L.locale, { numeric: 'always', style: 'short' }).format(-n, u); } catch { return `-${n} ${u}`; } };
+  if (s < 3600) return rel(Math.round(s / 60), 'minute'); if (s < 86400) return rel(Math.round(s / 3600), 'hour');
+  if (s < 86400 * 30) return rel(Math.round(s / 86400), 'day'); return new Date(iso).toLocaleDateString(L.locale);
 };
-const dt = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–');
+const dt = (iso) => (iso ? new Date(iso).toLocaleString(L.locale, { dateStyle: 'short', timeStyle: 'short' }) : '–');
 function sessionsCard() {
   const card = h('div', { class: 'card' }, h('h2', {}, isOwner() ? 'Angemeldete Benutzer' : 'Deine Anmeldungen'), h('div', { class: 'empty small' }, h('span', { class: 'spinner' }), ' Lade …'));
   const load = async () => {
     try {
       const { sessions, users } = await get('/api/sessions');
-      const nameOf = (n) => (n === 'admin' ? 'Besitzer' : n);
+      const nameOf = (n) => (n === 'admin' ? 'Besitzer' : nt(n));
       const who = h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Benutzer', 'Status', 'Letzte Anmeldung', 'Zuletzt aktiv', 'Gerät / IP', 'Davor angemeldet'].map((x) => h('th', {}, x)))),
         h('tbody', {}, users.map((u) => h('tr', {},
           h('td', {}, h('b', {}, nameOf(u.name)), h('div', { class: 'small muted' }, u.roleText || '')),
@@ -1363,14 +1460,14 @@ function sessionsCard() {
           h('td', { class: 'small' }, x.device || '–'), h('td', { class: 'mono small' }, x.ip),
           h('td', { class: 'nowrap small' }, dt(x.created)), h('td', { class: 'nowrap small' }, ago(x.lastSeen)),
           h('td', { class: 'right' }, x.current ? '' : h('button', { class: 'btn ghost', title: 'Diese Sitzung abmelden', onclick: async (ev) => {
-            if (!confirm(`Sitzung von „${nameOf(x.user)}“ (${x.device}, ${x.ip}) abmelden?`)) return;
+            if (!confirm(`Sitzung von „${x.user === 'admin' ? tx('Besitzer') : x.user}“ (${x.device}, ${x.ip}) abmelden?`)) return;
             ev.target.disabled = true; try { await api('POST', `/api/sessions/${x.id}/end`, {}); toast('Sitzung beendet'); load(); } catch (e) { toast(errMsg(e), true); ev.target.disabled = false; }
           } }, 'Abmelden')))))));
       clear(card).append(
         h('div', { class: 'row between' }, h('h2', {}, isOwner() ? 'Angemeldete Benutzer' : 'Deine Anmeldungen'), h('button', { class: 'btn ghost', onclick: load, title: 'Aktualisieren' }, '⟳')),
         who,
         h('h3', { class: 'mt' }, `Aktive Sitzungen (${sessions.length})`), sess,
-        h('p', { class: 'small muted' }, 'Eine Sitzung ist ein angemeldeter Browser. Alle Sitzungen enden automatisch nach ' + S.st.autoLockMin + ' Minuten ohne Aktivität (Auto-Sperre) oder spätestens nach 12 Stunden.'));
+        h('p', { class: 'small muted' }, `Eine Sitzung ist ein angemeldeter Browser. Alle Sitzungen enden automatisch nach ${S.st.autoLockMin} Minuten ohne Aktivität (Auto-Sperre) oder spätestens nach 12 Stunden.`));
     } catch (e) { clear(card).append(h('h2', {}, 'Angemeldete Benutzer'), h('div', { class: 'alert err' }, errMsg(e))); }
   };
   load();
@@ -1398,10 +1495,10 @@ function usersCard() {
       catch (e) { out.append(h('div', { class: 'alert err' }, errMsg(e))); }
     };
     const rows = j.data.map((u) => {
-      const sel = h('select', { 'aria-label': 'Rolle von ' + u.name }, ['viewer', 'member'].map((r) => h('option', { value: r, selected: u.role === r }, j.roles[r])));
+      const sel = h('select', { 'aria-label': `Rolle von ${u.name}` }, ['viewer', 'member'].map((r) => h('option', { value: r, selected: u.role === r }, j.roles[r])));
       sel.addEventListener('change', async () => { try { await api('POST', `/api/users/${u.id}/role`, { role: sel.value }); toast(`${u.name}: ${j.roles[sel.value]}`); } catch (e) { toast(errMsg(e), true); } });
-      const state = u.pending ? (u.inviteExpires < Date.now() ? h('span', { class: 'tag' }, 'Einladung abgelaufen') : h('span', { class: 'tag' }, 'eingeladen bis ' + new Date(u.inviteExpires).toLocaleDateString('de-DE'))) : (u.online ? h('span', { class: 'pill' }, h('span', { class: 'dot ok' }), 'angemeldet') : h('span', { class: 'small muted' }, u.lastLogin ? 'zuletzt ' + new Date(u.lastLogin).toLocaleString('de-DE') : 'noch nie'));
-      return h('tr', {}, h('td', {}, h('b', {}, u.name)), h('td', {}, sel), h('td', {}, state),
+      const state = u.pending ? (u.inviteExpires < Date.now() ? h('span', { class: 'tag' }, 'Einladung abgelaufen') : h('span', { class: 'tag' }, `eingeladen bis ${new Date(u.inviteExpires).toLocaleDateString(L.locale)}`)) : (u.online ? h('span', { class: 'pill' }, h('span', { class: 'dot ok' }), 'angemeldet') : h('span', { class: 'small muted' }, u.lastLogin ? `zuletzt ${new Date(u.lastLogin).toLocaleString(L.locale)}` : 'noch nie'));
+      return h('tr', {}, h('td', {}, h('b', { translate: 'no' }, u.name)), h('td', {}, sel), h('td', {}, state),
         h('td', { class: 'nowrap right' },
           h('button', { class: 'btn', title: 'Neuen Einladungs-Code erzeugen (z. B. bei vergessener Passphrase)', onclick: async () => { clear(out); const passphrase = pw(); if (!passphrase) return; try { const r = await api('POST', `/api/users/${u.id}/reset`, { passphrase }); await load(); out.append(inviteBox(u.name, r.invite)); } catch (e) { out.append(h('div', { class: 'alert err' }, errMsg(e))); } } }, 'Neuer Code'),
           h('button', { class: 'btn danger', onclick: async () => { if (!confirm(`Benutzer „${u.name}“ löschen? Laufende Sitzungen werden sofort beendet.`)) return; try { await api('DELETE', `/api/users/${u.id}`); toast(`${u.name} gelöscht`); clear(out); await load(); } catch (e) { toast(errMsg(e), true); } } }, 'Löschen')));

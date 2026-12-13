@@ -24,7 +24,7 @@ Kontolupe runs as a single hardened Docker container in your home network. It ta
 > **Formerly "Finance Console".** The project was renamed to Kontolupe in version 1.1 – the same name as the [Kontolupe Android app](https://github.com/t0m5d1n3r/kontolupe), which shows your comdirect accounts directly on your phone. Upgrading from Finance Console? See [Upgrading from Finance Console](#upgrading-from-finance-console) – your data stays where it is.
 
 > [!NOTE]
-> The user interface is in **German** (the supported bank is German). This README is available in English and [German](README.de.md).
+> The user interface is available in **12 languages** (German, English, French, Spanish, Italian, Dutch, Polish, Portuguese, Turkish, Russian, Ukrainian, Chinese). It follows your browser language and can be switched at any time. This README is available in English and [German](README.de.md).
 
 > [!IMPORTANT]
 > This is an independent community project. It is **not affiliated with, endorsed by or supported by comdirect bank AG**. "comdirect" is a trademark of its respective owner. Use at your own risk.
@@ -61,6 +61,7 @@ Kontolupe runs as a single hardened Docker container in your home network. It ta
 | **Multi-user** | Owner, member and read-only roles with invitation codes; each user has their own passphrase; overview of signed-in users and sessions |
 | **Design** | 19 colour themes (light/dark/auto) and 10 styles (e.g. Corporate, Glass, Neumorphism, Cyberpunk, Terminal, High contrast) |
 | **API explorer** | Read-only access to all supported comdirect endpoints as JSON |
+| **Languages** | 12 languages, detected from the browser and saved per user, switchable at any time; reports and e-mails in the user's language |
 
 ## Screenshots
 
