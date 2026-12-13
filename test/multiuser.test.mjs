@@ -42,7 +42,13 @@ r = await owner('POST', '/api/users', { name: 'Anna', role: 'member', passphrase
 r = await owner('POST', '/api/users', { name: 'ben', role: 'member', passphrase: OPW }); t('create ben', r.status === 200, r);
 const benCode = r.j.invite;
 r = await owner('GET', '/api/users'); t('list', r.j.data.length === 2 && r.j.data.every((u) => u.pending), r.j);
-t('no secrets in users.json', !/dataKey|sec|0000/.test(fs.readFileSync(path.join(dir, 'users.json'), 'utf8').replace(/"created"[^,]*,/g, '')));
+{
+  // only metadata fields; none of the credentials or invite codes as a value (random ids/timestamps may contain e.g. "0000")
+  const users = JSON.parse(fs.readFileSync(path.join(dir, 'users.json'), 'utf8')).users;
+  const allowed = new Set(['id', 'name', 'role', 'created', 'pending', 'inviteExpires', 'activated', 'lastLogin']);
+  const secrets = new Set(['cid', 'sec', '12345678', '0000', annaCode, benCode]);
+  t('no secrets in users.json', users.every((u) => Object.keys(u).every((k) => allowed.has(k)) && Object.values(u).every((v) => !secrets.has(String(v)))), users);
+}
 
 const anna = client();
 r = await anna('POST', '/api/unlock', { user: 'anna', passphrase: 'wrong' }); t('anna wrong code', r.status === 401, r);
