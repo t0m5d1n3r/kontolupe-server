@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Unraid template (`unraid/kontolupe.xml`) with instructions in the README.
+- Animated tour, 30-second demo command and project contact addresses in the README.
+
 ## [1.1.0] – 2026-12-13
 
 ### Added

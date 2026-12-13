@@ -116,6 +116,20 @@ docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 </details>
 
+<details>
+<summary>Unraid</summary>
+
+Eine fertige Vorlage liegt in [`unraid/kontolupe.xml`](unraid/kontolupe.xml). Der Container läuft nicht als root – deshalb einmalig im Unraid-Terminal den Datenordner vorbereiten und die Vorlage holen:
+
+```bash
+mkdir -p /mnt/user/appdata/kontolupe && chown 1000:1000 /mnt/user/appdata/kontolupe
+wget -O /boot/config/plugins/dockerMan/templates-user/my-Kontolupe.xml \
+  https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/unraid/kontolupe.xml
+```
+
+Danach **Docker → Container hinzufügen**, unter *Vorlage* **Kontolupe** wählen und **Anwenden**. Der Einrichtungscode steht im Container-Log.
+</details>
+
 ## Demo ausprobieren
 
 Mit erfundenen Konten, Umsätzen und Depot, ganz ohne Bankzugang:

@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Kontolupe</Name>
+  <Repository>ghcr.io/t0m5d1n3r/kontolupe-server:latest</Repository>
+  <Registry>https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/t0m5d1n3r/kontolupe-server/issues</Support>
+  <Project>https://github.com/t0m5d1n3r/kontolupe-server</Project>
+  <ReadMe>https://github.com/t0m5d1n3r/kontolupe-server#readme</ReadMe>
+  <Overview>Self-hosted web app for your comdirect (German bank) accounts and depot via the official comdirect REST API: subscription and contract radar, budgets, balance forecast, dividend calendar, tax overview with document checklist, Paperless-ngx export and monthly PDF reports. Credentials are stored in an AES-256-GCM vault, multi-user with roles, 12 languages, no telemetry.&#xD;
+&#xD;
+After the first start, open the WebUI and enter the setup code shown in the container log. Set DEMO_MODE to true to try it with fictional data, no bank account needed.&#xD;
+&#xD;
+The data directory must be writable for UID 1000 (the container runs as non-root). Before the first start run: mkdir -p /mnt/user/appdata/kontolupe &amp;&amp; chown 1000:1000 /mnt/user/appdata/kontolupe&#xD;
+&#xD;
+Independent community project, not affiliated with comdirect bank AG.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>https://[IP]:[PORT:8443]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/icon-256.png</Icon>
+  <ExtraParams>--read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --memory 512m</ExtraParams>
+  <PostArgs/>
+  <Requires>A comdirect account with REST API access (client ID and secret) and the photoTAN/push-TAN app – or DEMO_MODE=true to try it without one.</Requires>
+  <Config Name="WebUI port (HTTPS)" Target="8443" Default="8443" Mode="tcp" Description="HTTPS port of the web interface (self-signed certificate)." Type="Port" Display="always" Required="true" Mask="false">8443</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/kontolupe" Mode="rw" Description="Encrypted vault, settings, reports and certificate. Must be owned by UID 1000: chown 1000:1000 /mnt/user/appdata/kontolupe" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/kontolupe</Config>
+  <Config Name="Demo mode" Target="DEMO_MODE" Default="false|true" Mode="" Description="true = fictional demo data instead of a real bank connection." Type="Variable" Display="always" Required="false" Mask="false">false</Config>
+  <Config Name="Allowed networks" Target="ALLOWED_NETWORKS" Default="10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8" Mode="" Description="Client networks allowed to connect (CIDR, comma separated). Add 100.64.0.0/10 for Tailscale." Type="Variable" Display="always" Required="false" Mask="false">10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8</Config>
+  <Config Name="Public host" Target="PUBLIC_HOST" Default="" Mode="" Description="Hostnames/IPs added to the self-signed certificate, e.g. your server IP (comma separated)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Auto-lock (minutes)" Target="AUTO_LOCK_MINUTES" Default="15" Mode="" Description="Lock the vault and end all sessions after inactivity." Type="Variable" Display="advanced" Required="false" Mask="false">15</Config>
+  <Config Name="Trading" Target="TRADING_ENABLED" Default="false|true" Mode="" Description="true allows placing and cancelling orders (REAL MONEY). Off by default." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="TLS" Target="TLS" Default="on|off" Mode="" Description="off only behind an HTTPS reverse proxy." Type="Variable" Display="advanced" Required="false" Mask="false">on</Config>
+  <Config Name="Trust proxy" Target="TRUST_PROXY" Default="false|true" Mode="" Description="Use X-Forwarded-For for client IPs (only behind a trusted reverse proxy)." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="Time zone" Target="TZ" Default="Europe/Berlin" Mode="" Description="Time zone for logs and the monthly report." Type="Variable" Display="advanced" Required="false" Mask="false">Europe/Berlin</Config>
+</Container>

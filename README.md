@@ -137,6 +137,20 @@ docker compose -f compose.yml -f compose.build.yml up -d --build
 ```
 </details>
 
+<details>
+<summary>Unraid</summary>
+
+A ready-made template is in [`unraid/kontolupe.xml`](unraid/kontolupe.xml). The container runs as non-root, so prepare the data folder once in the Unraid terminal and fetch the template:
+
+```bash
+mkdir -p /mnt/user/appdata/kontolupe && chown 1000:1000 /mnt/user/appdata/kontolupe
+wget -O /boot/config/plugins/dockerMan/templates-user/my-Kontolupe.xml \
+  https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/unraid/kontolupe.xml
+```
+
+Then go to **Docker → Add Container**, choose **Kontolupe** under *Template* and click **Apply**. The setup code is in the container log.
+</details>
+
 ## Try the demo
 
 Want to look around first? Start it with fictional accounts, transactions and depot – no bank credentials required:
