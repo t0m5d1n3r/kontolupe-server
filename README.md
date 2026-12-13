@@ -14,9 +14,17 @@
 
 🇬🇧 English · [🇩🇪 Deutsch](README.de.md)
 
-<img src="docs/images/dashboard.png" alt="Dashboard" width="900">
+<img src="docs/images/tour.png" alt="Tour: overview, planning, subscription radar, taxes, depot, automation, designs" width="900">
+
+**Try it in 30 seconds – fictional data, no bank account needed:**
 
 </div>
+
+```bash
+docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/kontolupe-server:latest
+```
+
+Then open `https://localhost:8443` – details under [Try the demo](#try-the-demo).
 
 Kontolupe runs as a single hardened Docker container in your home network. It talks to the official **comdirect REST API**, keeps your credentials in an encrypted vault and turns your bank data into budgets, forecasts, subscription alerts, tax overviews and monthly reports – without any cloud service, tracker or external library.
 
@@ -288,6 +296,7 @@ git clone https://github.com/t0m5d1n3r/kontolupe-server.git && cd kontolupe-serv
 DEMO_MODE=true TLS=off DATA_DIR=./data node app/server.mjs     # http://localhost:8443
 node --test "test/*.test.mjs"                                              # run all tests
 node scripts/screenshots.mjs                                   # regenerate docs/images (needs Chrome/Edge)
+node scripts/tour.mjs                                          # rebuild the animated tour from the screenshots
 ```
 
 | Path | Content |

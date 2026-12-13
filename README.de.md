@@ -14,9 +14,17 @@
 
 [🇬🇧 English](README.md) · 🇩🇪 Deutsch
 
-<img src="docs/images/dashboard.png" alt="Übersicht" width="900">
+<img src="docs/images/tour.png" alt="Rundgang: Übersicht, Planung, Abo-Radar, Steuern, Depot, Automatik, Designs" width="900">
+
+**In 30 Sekunden ausprobieren – erfundene Daten, kein Bankkonto nötig:**
 
 </div>
+
+```bash
+docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/kontolupe-server:latest
+```
+
+Dann `https://localhost:8443` öffnen – mehr unter [Demo ausprobieren](#demo-ausprobieren).
 
 Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimnetz. Sie nutzt die offizielle **comdirect REST API**, verwahrt deine Zugangsdaten in einem verschlüsselten Tresor und macht aus deinen Bankdaten Budgets, Prognosen, Abo-Warnungen, Steuerübersichten und Monatsberichte – ohne Cloud-Dienst, Tracker oder externe Bibliotheken.
 
@@ -261,6 +269,7 @@ git clone https://github.com/t0m5d1n3r/kontolupe-server.git && cd kontolupe-serv
 DEMO_MODE=true TLS=off DATA_DIR=./data node app/server.mjs     # http://localhost:8443
 node --test "test/*.test.mjs"                                              # alle Tests
 node scripts/screenshots.mjs                                   # Screenshots neu erzeugen (Chrome/Edge nötig)
+node scripts/tour.mjs                                          # animierten Rundgang aus den Screenshots bauen
 ```
 
 Beiträge sind willkommen – siehe [CONTRIBUTING.md](CONTRIBUTING.md).
