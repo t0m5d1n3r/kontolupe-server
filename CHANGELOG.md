@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - CasaOS / ZimaOS app definition (`casaos/docker-compose.yml`).
 - German README is now the default (`README.md`), English in `README.en.md`; uniform screenshot gallery.
 - Animated tour, 30-second demo command and project contact addresses in the README.
+- README redesign: cover image (German and English), key figures, uniform badges, light/dark screenshot and an "Under the hood" section.
 - **Paperless-ngx as tax archive** (owner only):
   - Postbox sync additionally tags tax-relevant documents with `Steuer <year>` and `Kapital` (annual tax certificate, settlements, cost information; year taken from the name, otherwise January–May documents count for the previous year). Can be switched off under Automation.
   - Taxes → tax package: "Create tax tags in Paperless" creates `Steuer <year>`, `Steuer-Paket`, the area tags (Grundlagen, Arbeit, Vorsorge, Sonderausgaben, Kinder, Wohnen, Gesundheit, Kapital, Einkünfte) and the document types Bescheinigung, Rechnung, Bescheid, Quittung, Abrechnung, Steuer-Übersicht; "Send tax overview to Paperless" files the PDF with `Steuer <year>` and `Steuer-Paket`.

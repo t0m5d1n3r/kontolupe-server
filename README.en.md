@@ -1,55 +1,95 @@
-<div align="center">
+<p align="center">
+  <a href="README.md">Deutsch</a> ·
+  <b>English</b>
+</p>
 
-<img src="app/public/icon.svg" width="72" alt="">
+<img alt="Kontolupe: your comdirect accounts and depot, self-hosted, encrypted, no cloud. Next to it the app's overview in its light and dark design" src="docs/images/cover.en.png" width="100%">
 
-# Kontolupe
+<p align="center">
+  <b>A finance cockpit that never leaves your home network.</b><br>
+  Budgets, forecasts, a subscription radar, your depot and a ready-made tax package from your comdirect data.<br>
+  One Docker container, no cloud, no trackers, no npm dependencies.
+</p>
 
-**Self-hosted web app for your comdirect accounts and depot – encrypted, multi-user, zero dependencies.**
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>0</h3>npm dependencies<br><sub>just Node.js 22, its own PDF, ZIP and SMTP code</sub></td>
+    <td align="center" width="25%"><h3>~100 MB</h3>of memory<br><sub>one container, amd64 and arm64</sub></td>
+    <td align="center" width="25%"><h3>21</h3>tax groups<br><sub>with the matching form and a receipt checklist</sub></td>
+    <td align="center" width="25%"><h3>12</h3>languages<br><sub>picked up from your browser</sub></td>
+  </tr>
+</table>
 
-[![CI](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml)
-[![Docker image](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/docker.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
-![Platforms](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-informational)
+<p align="center">
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/t0m5d1n3r/kontolupe-server/ci.yml?branch=main&label=CI&labelColor=0d2a52"></a>
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server"><img alt="Docker image on ghcr.io" src="https://img.shields.io/badge/ghcr.io-kontolupe--server-1f5fa8?labelColor=0d2a52&logo=docker&logoColor=white"></a>
+  <img alt="Platforms amd64 and arm64" src="https://img.shields.io/badge/platform-amd64_%7C_arm64-3d4a5c?labelColor=0d2a52">
+  <img alt="Node 22" src="https://img.shields.io/badge/Node-22-3d4a5c?labelColor=0d2a52&logo=nodedotjs&logoColor=white">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3d4a5c?labelColor=0d2a52"></a>
+</p>
 
-[🇩🇪 Deutsch](README.md) · 🇬🇧 English
+<p align="center">
+  <a href="#try-the-demo"><img alt="Try the demo in 30 seconds" src="https://img.shields.io/badge/Demo_in_30_seconds-1F5FA8?style=for-the-badge&logo=docker&logoColor=white"></a>
+  <a href="#quick-start"><img alt="Quick start" src="https://img.shields.io/badge/Quick_start-0D2A52?style=for-the-badge&logo=rocket&logoColor=white"></a>
+  <a href="https://github.com/t0m5d1n3r/kontolupe"><img alt="Kontolupe for Android" src="https://img.shields.io/badge/Android_app-0D2A52?style=for-the-badge&logo=android&logoColor=white"></a>
+  <br>
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/issues"><img alt="Report a bug or request a feature" src="https://img.shields.io/badge/Bugs_%26_ideas-0D2A52?style=flat-square&logo=github&logoColor=white"></a>
+  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/Changelog-0D2A52?style=flat-square&logo=keepachangelog&logoColor=white"></a>
+</p>
 
-<img src="docs/images/tour.png" alt="Tour: overview, planning, subscription radar, taxes, depot, automation, designs" width="900">
+> [!IMPORTANT]
+> This is an independent community project. It is **not affiliated with, endorsed by or supported by comdirect bank AG**. "comdirect" is a trademark of its respective owner. Use at your own risk.
 
-**Try it in 30 seconds – fictional data, no bank account needed:**
+> [!NOTE]
+> **Formerly "Finance Console".** The project was renamed to Kontolupe in version 1.1, the same name as the [Kontolupe Android app](https://github.com/t0m5d1n3r/kontolupe), which shows your comdirect accounts directly on your phone. Upgrading from Finance Console? See [Upgrading from Finance Console](#upgrading-from-finance-console), your data stays where it is.
 
-</div>
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Stays with you</b><br>
+      Runs in your home network and talks only to the official comdirect REST API, and to your Paperless-ngx and mail server if you want.
+      No cloud, no telemetry, no external fonts or scripts.
+    </td>
+    <td width="33%" valign="top">
+      <b>Secure by default</b><br>
+      Credentials in an AES-256-GCM vault, bank tokens only in memory, auto-lock.
+      The container runs as non-root, read-only, without capabilities. Trading stays off until you turn it on.
+    </td>
+    <td width="33%" valign="top">
+      <b>Less paperwork</b><br>
+      Transactions land in 21 tax groups automatically, and the receipt checklist shows what is missing.
+      Tax package as PDF, CSV and ZIP; Postbox PDFs and the monthly report go straight to Paperless-ngx.
+    </td>
+  </tr>
+</table>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img alt="Kontolupe overview with total assets, current accounts, depot value, profit and loss, asset allocation and the day's biggest movements" src="docs/images/dashboard.png" width="100%">
+</picture>
+
+<sub>The overview in demo mode with fictional data (German interface). GitHub shows the image that matches your light or dark theme.</sub>
+
+## Try it in 30 seconds
+
+Fictional data, no bank account needed:
 
 ```bash
 docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/kontolupe-server:latest
 ```
 
-Then open `https://localhost:8443` – details under [Try the demo](#try-the-demo).
+Then open `https://localhost:8443`, details under [Try the demo](#try-the-demo).
 
-Kontolupe runs as a single hardened Docker container in your home network. It talks to the official **comdirect REST API**, keeps your credentials in an encrypted vault and turns your bank data into budgets, forecasts, subscription alerts, tax overviews and monthly reports – without any cloud service, tracker or external library.
+Kontolupe runs as a single hardened Docker container in your home network. It talks to the official **comdirect REST API**, keeps your credentials in an encrypted vault and turns your bank data into budgets, forecasts, subscription alerts, tax overviews and monthly reports, without any cloud service, tracker or external library.
 
-> [!NOTE]
-> **Formerly "Finance Console".** The project was renamed to Kontolupe in version 1.1 – the same name as the [Kontolupe Android app](https://github.com/t0m5d1n3r/kontolupe), which shows your comdirect accounts directly on your phone. Upgrading from Finance Console? See [Upgrading from Finance Console](#upgrading-from-finance-console) – your data stays where it is.
-
-> [!NOTE]
-> The user interface is available in **12 languages** (German, English, French, Spanish, Italian, Dutch, Polish, Portuguese, Turkish, Russian, Ukrainian, Chinese). It follows your browser language and can be switched at any time. This README is available in English and [German](README.md).
-
-> [!IMPORTANT]
-> This is an independent community project. It is **not affiliated with, endorsed by or supported by comdirect bank AG**. "comdirect" is a trademark of its respective owner. Use at your own risk.
+The user interface is available in **12 languages** (German, English, French, Spanish, Italian, Dutch, Polish, Portuguese, Turkish, Russian, Ukrainian, Chinese). It follows your browser language and can be switched at any time.
 
 ## Table of contents
 
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [Requirements](#requirements)
-- [Quick start](#quick-start)
-- [Try the demo](#try-the-demo)
-- [First setup](#first-setup)
-- [Configuration](#configuration)
-- [Updating, backup and removal](#updating-backup-and-removal)
-- [Security](#security)
-- [FAQ](#faq)
-- [Development](#development)
+- [Features](#features) · [Screenshots](#screenshots) · [Requirements](#requirements)
+- [Quick start](#quick-start) · [Demo](#try-the-demo) · [First setup](#first-setup)
+- [Configuration](#configuration) · [Updating, backup and removal](#updating-backup-and-removal)
+- [Security](#security) · [FAQ](#faq) · [Under the hood](#under-the-hood) · [Development](#development)
 - [Contributing](#contributing) · [License](#license)
 
 ## Features
@@ -72,6 +112,8 @@ Kontolupe runs as a single hardened Docker container in your home network. It ta
 | **Languages** | 12 languages, detected from the browser and saved per user, switchable at any time; reports and e-mails in the user's language |
 
 ## Screenshots
+
+<p align="center"><img src="docs/images/tour.png" alt="Tour: overview, planning, subscription radar, taxes, depot, automation, designs" width="900"></p>
 
 <table>
 <tr>
@@ -317,6 +359,22 @@ Currently only comdirect. Support for further banks is being evaluated – feel 
 
 No. The tax overview, checklist and estimates are aids for collecting documents, without warranty.
 </details>
+
+## Under the hood
+
+Kontolupe is deliberately small: no framework, no build step, no packages from npm. Everything a library would usually do lives in a few readable modules.
+
+| Module | Job |
+|---|---|
+| [`app/server.mjs`](app/server.mjs) | HTTPS server, sessions, roles, CSRF protection, IP filter, rate limits |
+| [`app/vault.mjs`](app/vault.mjs) | Credential vault: AES-256-GCM, key derived with scrypt from the passphrase |
+| [`app/comdirect.mjs`](app/comdirect.mjs) · [`app/fetchers.mjs`](app/fetchers.mjs) | comdirect REST API with OAuth and push TAN, fetching every page |
+| [`app/pdf.mjs`](app/pdf.mjs) · [`app/zip.mjs`](app/zip.mjs) | Own PDF generator and ZIP writer for the tax package, monthly report and exports |
+| [`app/mailer.mjs`](app/mailer.mjs) | Small SMTP client (SMTPS, STARTTLS) for the monthly report |
+| [`app/paperless.mjs`](app/paperless.mjs) · [`app/automation.mjs`](app/automation.mjs) | Upload to Paperless-ngx with tags, automation after every sign-in |
+| [`app/public/`](app/public) | Plain JavaScript interface, 19 colour themes, 10 styles, 12 languages |
+
+Every change goes through [CI](.github/workflows/ci.yml): a syntax check, the tests on Node 22 and 24 and an image build with a smoke test in demo mode. GitHub Actions builds the Docker images for amd64 and arm64 and publishes them on `ghcr.io`.
 
 ## Development
 
