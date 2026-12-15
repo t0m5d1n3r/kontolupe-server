@@ -16,6 +16,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - Nursing services, kindergartens and first-aid courses run by charities no longer count as donations.
 - Tax software, dog tax, vehicle tax and fines no longer appear under "Zahlungen an/vom Finanzamt".
 
+### Fixed
+- Paperless-ngx: connection test and upload failed with "HTTP 406" on current Paperless-ngx (2.x, API versions 9/10). Kontolupe no longer pins an old API version and uses the server's default.
+
 ## [1.1.0] – 2026-12-13
 
 ### Added

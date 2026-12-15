@@ -1,4 +1,8 @@
 // Paperless-ngx REST-API (Token-Authentifizierung), ohne Abhaengigkeiten.
+// Keine feste API-Version im Accept-Header: Paperless nimmt dann seine Standardversion. Eine fest
+// eingetragene Version lehnen neuere Paperless-Versionen mit HTTP 406 ab, sobald sie sie nicht mehr
+// unterstuetzen (z. B. version=5 ab Paperless-ngx 2.x mit API 9/10). Die genutzten Felder (id, name,
+// Upload) sind in allen Versionen gleich.
 import http from 'node:http';
 import https from 'node:https';
 import crypto from 'node:crypto';
@@ -11,7 +15,7 @@ function request(cfg, method, path, { body, headers = {} } = {}) {
   const mod = u.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const req = mod.request(u, {
-      method, headers: { Accept: 'application/json; version=5', Authorization: `Token ${cfg.token}`, ...headers, ...(body ? { 'Content-Length': body.length } : {}) },
+      method, headers: { Accept: 'application/json', Authorization: `Token ${cfg.token}`, ...headers, ...(body ? { 'Content-Length': body.length } : {}) },
       timeout: 60000, ...(u.protocol === 'https:' ? { ca: cfg.ca ? [cfg.ca] : undefined, rejectUnauthorized: !cfg.insecure } : {}),
     }, (res) => {
       const chunks = []; res.on('data', (c) => chunks.push(c));
@@ -27,7 +31,7 @@ function request(cfg, method, path, { body, headers = {} } = {}) {
 export async function testPaperless(cfg) {
   const r = await request(cfg, 'GET', '/api/tags/?page_size=1');
   if (r.status === 401 || r.status === 403) throw new Error('Paperless lehnt das Token ab (HTTP ' + r.status + ').');
-  if (r.status !== 200) throw new Error('Paperless antwortet mit HTTP ' + r.status);
+  if (r.status !== 200) throw new Error('Paperless antwortet mit HTTP ' + r.status + (r.status === 406 ? ' (API-Version nicht unterstützt)' : ''));
   return { ok: true, tags: r.json?.count ?? null };
 }
 

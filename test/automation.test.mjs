@@ -77,6 +77,8 @@ fs.writeFileSync(OUT + '/steuer.pdf', tp.files[0].data);
 const uploads = []; const objs = { tags: [], document_types: [], correspondents: [] }; let nid = 1;
 const pl = http.createServer((req, res) => {
   if (req.headers.authorization !== 'Token TESTTOKEN') { res.writeHead(401); return res.end('{}'); }
+  // wie Paperless-ngx 2.x: nur API-Version 9 und 10, sonst 406
+  const ver = /version=(\d+)/.exec(req.headers.accept || '')?.[1]; if (ver && !['9', '10'].includes(ver)) { res.writeHead(406); return res.end('{"detail":"Invalid version in Accept header."}'); }
   const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
     const u = new URL(req.url, 'http://x'); const m = u.pathname.match(/^\/api\/(tags|document_types|correspondents)\/$/);
     if (m && req.method === 'GET') { const n = u.searchParams.get('name__iexact'); const r = n ? objs[m[1]].filter((o) => o.name.toLowerCase() === n.toLowerCase()) : objs[m[1]]; res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ count: r.length, results: r })); }
