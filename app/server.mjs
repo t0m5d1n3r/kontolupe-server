@@ -13,7 +13,7 @@ import { FetchError, fetchAccountTx, fetchDepotTx, fetchDocumentList, fetchDocum
 import { buildExport } from './report.mjs';
 import { zip } from './zip.mjs';
 import { DEFAULT_RULES, sanitizeRules, isIsoDate, docFileName } from './public/shared.mjs';
-import { buildMonthlyReport, buildTaxPack, syncPaperless, markAllSynced, today } from './automation.mjs';
+import { buildMonthlyReport, buildTaxPack, syncPaperless, markAllSynced, today, setupTaxStructure, sendTaxOverview, loadTaxDocs } from './automation.mjs';
 import { testPaperless } from './paperless.mjs';
 import { sendMail } from './mailer.mjs';
 import { addMonths } from './public/insights.mjs';
@@ -196,7 +196,7 @@ function sanitizeNote(n) {
 }
 
 // ---------------- Automatik ----------------
-const AUTO_DEFAULT = { paperless: { enabled: false, url: '', token: '', ca: '', insecure: false, tags: 'comdirect', correspondent: 'comdirect', docTypes: true, noAds: true, since: '' }, report: { enabled: false, mail: false, paperless: false }, mail: { host: '', port: 587, security: 'starttls', user: '', pass: '', from: '', to: '', insecure: false }, synced: [], lastReport: '', log: [] };
+const AUTO_DEFAULT = { paperless: { enabled: false, url: '', token: '', ca: '', insecure: false, tags: 'comdirect', correspondent: 'comdirect', docTypes: true, noAds: true, taxTags: true, since: '' }, report: { enabled: false, mail: false, paperless: false }, mail: { host: '', port: 587, security: 'starttls', user: '', pass: '', from: '', to: '', insecure: false }, synced: [], lastReport: '', log: [] };
 function auto() {
   store.auto ||= {};
   for (const [k, v] of Object.entries(AUTO_DEFAULT)) store.auto[k] = Array.isArray(v) ? (store.auto[k] || []) : typeof v === 'object' ? { ...v, ...(store.auto[k] || {}) } : (store.auto[k] ?? v);
@@ -246,6 +246,7 @@ async function runAutomation(reason) {
         saveStore();
         // Protokolltexte bleiben deutsch und werden im Browser übersetzt (Teile mit „ – “ getrennt, Fehler zuletzt)
         const parts = [`${r.uploaded} Dokument(e) an Paperless übergeben`];
+        if (r.tax) parts.push(`${r.tax} davon mit Steuer-Tag`);
         if (r.todo > r.uploaded + r.failed) parts.push(`${r.todo - r.uploaded - r.failed} folgen beim nächsten Lauf`);
         if (r.failed) parts.push(`${r.failed} fehlgeschlagen: ${r.errors.slice(0, 2).join('; ')}`);
         if (r.uploaded || r.failed) autoLog('paperless', parts.join(' – '), !r.failed);
@@ -772,6 +773,41 @@ async function handle(req, res) {
     } catch (e) { return fetchErr(res, e); } finally { exportRunning = false; }
   }
 
+  // --- Paperless als Steuerablage (nur Besitzer: Token und Paperless-Zugang gehoeren zur Automatik) ---
+  if (p.startsWith('/api/tax/paperless')) {
+    if (s.role !== 'owner') return deny();
+    const pc = auto().paperless; const configured = !!(pc.url && pc.token);
+    const yearOf = (v) => { const y = Number(v); const cy = Number(today().slice(0, 4)); return y >= cy - 10 && y <= cy + 1 ? y : null; };
+    if (p === '/api/tax/paperless' && m === 'GET') {
+      const year = yearOf(url.searchParams.get('year')); if (!year) return fail(res, 400, 'Ungültiges Jahr');
+      if (!configured) return send(res, 200, { data: { configured: false } });
+      const base = { configured: true, url: pc.url.replace(/\/+$/, ''), year };
+      try { return send(res, 200, { data: { ...base, ...(await loadTaxDocs(pc, year)) } }); }
+      catch (e) { return send(res, 200, { data: { ...base, error: e.message } }); }
+    }
+    if (!configured) return fail(res, 400, 'Paperless ist nicht eingerichtet (Automatik → Postbox → Paperless-ngx).');
+    if (p === '/api/tax/paperless/setup' && m === 'POST') {
+      const b = await readJson(req); const year = yearOf(b.year); if (!year) return fail(res, 400, 'Ungültiges Jahr');
+      try {
+        const c = await setupTaxStructure(pc, year);
+        audit('paperless.taxsetup', { year, tags: c.tags.length, types: c.document_types.length }, ip);
+        return send(res, 200, { ok: true, ...c });
+      } catch (e) { return fail(res, 502, e.message); }
+    }
+    if (p === '/api/tax/paperless/send' && m === 'POST') {
+      const b = await readJson(req); const year = yearOf(b.year); if (!year) return fail(res, 400, 'Ungültiges Jahr');
+      if (exportRunning) return fail(res, 409, 'Es läuft bereits ein Export.');
+      exportRunning = true;
+      try {
+        const r = await sendTaxOverview(cd, year, ctx(trUser(s)), pc);
+        autoLog('paperless', `Steuer-Übersicht ${year} an Paperless übergeben`);
+        audit('paperless.taxpack', { year }, ip);
+        return send(res, 200, { ok: true, title: r.title });
+      } catch (e) { if (e instanceof FetchError || e instanceof ComdirectError) return fetchErr(res, e); return fail(res, 502, e.message); } finally { exportRunning = false; }
+    }
+    return fail(res, 404, 'Nicht gefunden');
+  }
+
   // --- Automatik (nur Besitzer) ---
   if (p.startsWith('/api/automation')) {
     if (s.role !== 'owner') return deny();
@@ -784,7 +820,7 @@ async function handle(req, res) {
         if (x.token) a.paperless.token = str(x.token, 200);
         if (x.clearToken) a.paperless.token = '';
         if (x.ca !== undefined && x.ca !== '(hinterlegt)') { const ca = String(x.ca || '').trim(); if (ca && !/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(ca)) return fail(res, 400, 'CA bitte als PEM (-----BEGIN CERTIFICATE-----) einfügen.'); a.paperless.ca = ca.slice(0, 20000); }
-        for (const k of ['enabled', 'insecure', 'docTypes', 'noAds']) if (x[k] !== undefined) a.paperless[k] = !!x[k];
+        for (const k of ['enabled', 'insecure', 'docTypes', 'noAds', 'taxTags']) if (x[k] !== undefined) a.paperless[k] = !!x[k];
         if (x.tags !== undefined) a.paperless.tags = str(x.tags, 120);
         if (x.correspondent !== undefined) a.paperless.correspondent = str(x.correspondent, 60);
         if (x.since !== undefined) a.paperless.since = isIsoDate(x.since) ? x.since : '';

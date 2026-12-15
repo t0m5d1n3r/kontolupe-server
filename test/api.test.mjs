@@ -1,5 +1,5 @@
 // Integration test: demo mode, sessions overview, tax settings, permissions
-import { startServer, checker, PASS } from './helpers.mjs';
+import { startServer, checker, PASS, fakePaperless } from './helpers.mjs';
 
 const t = checker();
 const S = await startServer();
@@ -49,6 +49,27 @@ try {
   // data from demo bank
   r = await o('GET', '/api/cd/accounts');
   t('demo accounts', r.status === 200 && JSON.stringify(r.j).includes('Girokonto'), r.txt.slice(0, 200));
+
+  // Paperless als Steuerablage
+  r = await o('GET', '/api/tax/paperless?year=2026');
+  t('tax paperless unconfigured', r.status === 200 && r.j.data.configured === false, r.j);
+  t('tax paperless send unconfigured', (await o('POST', '/api/tax/paperless/send', { year: 2026 })).status === 400);
+  const PL = await fakePaperless();
+  try {
+    await o('PUT', '/api/automation', { paperless: { url: PL.url, token: 'TESTTOKEN' } });
+    r = await o('GET', '/api/tax/paperless?year=2026');
+    t('tax paperless no tag yet', r.j.data.configured === true && r.j.data.tagId === null && r.j.data.url === PL.url && !/TESTTOKEN/.test(r.txt), r.j);
+    r = await o('POST', '/api/tax/paperless/setup', { year: 2026 });
+    t('tax paperless setup', r.status === 200 && r.j.tags.includes('Steuer 2026') && r.j.document_types.includes('Bescheinigung'), r.j);
+    r = await o('POST', '/api/tax/paperless/send', { year: 2026 });
+    t('tax paperless send', r.status === 200 && /^Steuer-Übersicht 2026/.test(r.j.title) && PL.uploads.length === 1, r.j);
+    r = await o('GET', '/api/tax/paperless?year=2026');
+    t('tax paperless docs', r.j.data.docs.length === 1 && r.j.data.docs[0].tags.includes('Steuer-Paket'), r.j);
+    t('tax paperless bad year', (await o('GET', '/api/tax/paperless?year=1999')).status === 400);
+    await o('PUT', '/api/automation', { paperless: { token: 'falsch' } });
+    r = await o('GET', '/api/tax/paperless?year=2026');
+    t('tax paperless error shown', r.status === 200 && /Paperless/.test(r.j.data.error || ''), r.j);
+  } finally { PL.close(); }
 
   await o2('POST', '/api/lock', {});
   t('lock ends all sessions', (await o('GET', '/api/sessions')).status === 401);

@@ -35,8 +35,8 @@ export async function testPaperless(cfg) {
   return { ok: true, tags: r.json?.count ?? null };
 }
 
-/** ID eines Tags/Dokumenttyps/Korrespondenten per Name holen oder anlegen. */
-export async function ensureNamed(cfg, kind, name, cache = new Map()) {
+/** ID eines Tags/Dokumenttyps/Korrespondenten per Name holen oder anlegen. onCreate(name) wird nur bei Neuanlage gerufen. */
+export async function ensureNamed(cfg, kind, name, cache = new Map(), onCreate) {
   const k = kind + '|' + name.toLowerCase();
   if (cache.has(k)) return cache.get(k);
   const r = await request(cfg, 'GET', `/api/${kind}/?name__iexact=${encodeURIComponent(name)}`);
@@ -47,6 +47,7 @@ export async function ensureNamed(cfg, kind, name, cache = new Map()) {
     const c = await request(cfg, 'POST', `/api/${kind}/`, { body, headers: { 'Content-Type': 'application/json' } });
     if (c.status !== 201 && c.status !== 200) throw new Error(`Paperless ${kind} anlegen: HTTP ${c.status} ${c.txt.slice(0, 150)}`);
     id = c.json?.id;
+    if (onCreate) onCreate(name);
   }
   cache.set(k, id);
   return id;
@@ -67,4 +68,36 @@ export async function uploadDocument(cfg, { buf, filename, mime = 'application/p
   const r = await request(cfg, 'POST', '/api/documents/post_document/', { body: Buffer.concat(parts), headers: { 'Content-Type': `multipart/form-data; boundary=${bnd}` } });
   if (r.status !== 200) throw new Error(`Upload abgelehnt (HTTP ${r.status}): ${r.txt.slice(0, 200)}`);
   return typeof r.json === 'string' ? r.json : r.txt.replace(/"/g, '');
+}
+
+/** ID eines Tags/Dokumenttyps/Korrespondenten per Name, ohne anzulegen (null, wenn es ihn nicht gibt). */
+export async function findNamed(cfg, kind, name) {
+  const r = await request(cfg, 'GET', `/api/${kind}/?name__iexact=${encodeURIComponent(name)}`);
+  if (r.status !== 200) throw new Error(`Paperless ${kind}: HTTP ${r.status}`);
+  return r.json?.results?.[0]?.id ?? null;
+}
+
+/** Alle Eintraege einer Liste seitenweise holen (hoechstens maxPages Seiten). */
+async function listAll(cfg, path, maxPages = 10) {
+  const out = [];
+  let next = path + (path.includes('?') ? '&' : '?') + 'page_size=100';
+  for (let i = 0; next && i < maxPages; i++) {
+    const r = await request(cfg, 'GET', next);
+    if (r.status !== 200) throw new Error(`Paperless ${path.split('?')[0]}: HTTP ${r.status}`);
+    out.push(...(r.json?.results || []));
+    // "next" ist eine absolute URL des Servers; nur Pfad und Query uebernehmen (Paperless hinter Proxy liefert evtl. einen anderen Host)
+    const n = r.json?.next; if (!n) break;
+    const u = new URL(n, 'http://x'); next = u.pathname.replace(/^.*?\/api\//, '/api/') + u.search;
+  }
+  return out;
+}
+
+/** id -> Name fuer tags, document_types oder correspondents. */
+export async function nameMap(cfg, kind) {
+  return new Map((await listAll(cfg, `/api/${kind}/`, 20)).map((o) => [o.id, o.name]));
+}
+
+/** Dokumente mit allen angegebenen Tag-IDs (nur Metadaten, kein Inhalt). */
+export async function listDocumentsByTags(cfg, tagIds) {
+  return listAll(cfg, `/api/documents/?tags__id__all=${tagIds.map(Number).join(',')}&ordering=created&fields=id,title,created,tags,document_type,correspondent`);
 }

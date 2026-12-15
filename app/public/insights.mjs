@@ -252,6 +252,59 @@ export function suggestProfile(groups) {
   const n = (id) => groups.find((g) => g.id === id)?.items.length || 0;
   return { job: true, kids: n('kinder') + n('schulgeld') > 0, rent: n('miete') > 0, pension: n('rente') > 0, crypto: n('krypto') > 0 };
 }
+// ---------------- Paperless-ngx als Steuerablage ----------------
+// Schema: jeder Beleg traegt den Jahres-Tag „Steuer <Jahr>“ und einen Bereich-Tag (= Bereich der Checkliste).
+// Tag-Namen bleiben deutsch (Daten in Paperless), auch wenn die Oberflaeche uebersetzt ist.
+export const PL_YEAR_TAG = (y) => `Steuer ${y}`;
+export const PL_PACK_TAG = 'Steuer-Paket';
+export const PL_SEC_TAGS = {
+  'Grundlagen': 'Grundlagen', 'Arbeit': 'Arbeit', 'Vorsorge & Versicherungen': 'Vorsorge', 'Sonderausgaben': 'Sonderausgaben', 'Kinder': 'Kinder',
+  'Wohnen & Haushalt': 'Wohnen', 'Gesundheit & Belastungen': 'Gesundheit', 'Kapital & Vermögen': 'Kapital', 'Weitere Einkünfte': 'Einkünfte',
+};
+// weitere Schreibweisen, die als Bereich-Tag erkannt werden (klein geschrieben)
+const PL_SEC_ALIAS = { krankheitskosten: 'Gesundheit & Belastungen', versicherungen: 'Vorsorge & Versicherungen', haushalt: 'Wohnen & Haushalt', vermögen: 'Kapital & Vermögen', vermietung: 'Weitere Einkünfte' };
+export const PL_DOC_TYPES = ['Bescheinigung', 'Rechnung', 'Bescheid', 'Quittung', 'Abrechnung', 'Steuer-Übersicht'];
+// Stichwoerter je Checklisten-Punkt (Titel, Dokumenttyp und Korrespondent des Belegs); der erste passende Punkt gewinnt
+const PL_HINTS = {
+  vast: /elster|belegabruf|vorausgefüllt/, bescheid: /steuerbescheid|einkommensteuer|vorauszahlung/, lstb: /lohnsteuerbescheinigung|lohnsteuer/,
+  fahrten: /fahrtkosten|jobticket|deutschlandticket|entfernung/, homeoffice: /homeoffice|home-office/, arbeitsmittel: /arbeitsmittel|fachliteratur|fortbildung|gewerkschaft|berufsverband/,
+  reisen: /dienstreise|reisekosten|doppelte haushalt/, umzug: /umzug/, lohnersatz: /elterngeld|krankengeld|arbeitslosengeld|kurzarbeit|lohnersatz/,
+  selbst: /eür|einnahmen.?überschuss|umsatzsteuer|gewerbe/, kv: /beitragsbescheinigung|krankenversicherung|pflegeversicherung|krankenkasse/,
+  riester: /riester|rürup|ruerup|basisrente|altersvorsorge/, vers: /haftpflicht|unfallversicherung|berufsunfähig|risikoleben|versicherung/,
+  spenden: /zuwendungsbestätigung|spende/, kirche: /kirchensteuer/, unterhalt: /unterhalt/, beratung: /steuerberat/,
+  kindergeld: /kindergeld|familienkasse/, kita: /kita|kindergarten|hort|tagesmutter|kinderbetreuung/, schulgeld: /schulgeld|privatschule/, ausbildung: /studienbescheinigung|immatrikulation|ausbildungsnachweis/,
+  nk: /nebenkosten|hausgeld|betriebskosten/, handwerker: /handwerker|reparatur|wartung|schornsteinfeger|monteur/, haushalt: /reinigung|gartenpflege|haushaltshilfe|minijob/,
+  sanierung: /sanierung|35c|energetisch/, krankheit: /arzt|ärzt|rezept|apotheke|zahn|brille|verrechnungsstelle|klinik|krankenhaus|heilpraktik|physio/,
+  behinderung: /schwerbehindert|behinderung|pflegegrad|pflege-pauschbetrag/, jstb: /steuerbescheinigung[\s\S]*comdirect|comdirect[\s\S]*steuerbescheinigung/,
+  banken: /steuerbescheinigung|erträgnisaufstellung|ertraegnisaufstellung/, verlust: /verlustbescheinigung/, ausland: /quellensteuer|ausländisch/,
+  krypto: /krypto|crypto|bitcoin|coinbase|bitpanda|kraken|binance|blockpit|cointracking/, rente: /rentenbezug|renteninformation|rentenversicherung/, vermietung: /vermiet|mietvertrag|mieteinnahme|grundsteuer/,
+};
+/** Checklisten-Bereich zu einem Tag-Namen (oder null). */
+export function plSecOf(tag) {
+  const t = String(tag || '').trim().toLowerCase();
+  for (const [sec, name] of Object.entries(PL_SEC_TAGS)) if (t === name.toLowerCase() || t === sec.toLowerCase()) return sec;
+  return PL_SEC_ALIAS[t] || null;
+}
+/**
+ * Belege aus Paperless (alle mit „Steuer <Jahr>“) den Bereichen und Punkten der Checkliste zuordnen.
+ * docs: [{ id, title, created, tags: [Name], type, corr }]
+ * Liefert { bySec: { Bereich: [doc] }, byItem: { id: [doc] }, noSec: [doc], pack: [doc] }.
+ */
+export function paperlessMatch(docs = []) {
+  const bySec = {}, byItem = {}, noSec = [], pack = [];
+  for (const d of docs) {
+    const tags = (d.tags || []).map(String);
+    if (tags.some((t) => t.toLowerCase() === PL_PACK_TAG.toLowerCase())) { pack.push(d); continue; }
+    const secs = [...new Set(tags.map(plSecOf).filter(Boolean))];
+    if (secs.length) for (const sec of secs) (bySec[sec] ||= []).push(d); else noSec.push(d);
+    const h = `${d.title || ''} | ${d.type || ''} | ${d.corr || ''}`.toLowerCase();
+    // mit Bereich-Tag nur Punkte dieses Bereichs, sonst alle
+    const it = TAX_CHECKLIST.find((i) => (!secs.length || secs.includes(i.sec)) && PL_HINTS[i.id]?.test(h));
+    if (it) (byItem[it.id] ||= []).push(d);
+  }
+  return { bySec, byItem, noSec, pack };
+}
+
 export function taxSummary(tx, year, rules) {
   const groups = TAX_GROUPS.map((g) => ({ id: g.id, label: g.label, anlage: g.anlage, hint: g.hint, items: [], sum: 0 }));
   for (const t of tx) {
