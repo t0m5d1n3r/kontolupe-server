@@ -14,8 +14,12 @@ All notable changes to this project are documented here. The format follows [Kee
   - Taxes → tax package: "Create tax tags in Paperless" creates `Steuer <year>`, `Steuer-Paket`, the area tags (Grundlagen, Arbeit, Vorsorge, Sonderausgaben, Kinder, Wohnen, Gesundheit, Kapital, Einkünfte) and the document types Bescheinigung, Rechnung, Bescheid, Quittung, Abrechnung, Steuer-Übersicht; "Send tax overview to Paperless" files the PDF with `Steuer <year>` and `Steuer-Paket`.
   - The document checklist reads all Paperless documents tagged `Steuer <year>` (metadata only) and shows per area and item which documents are already there, with links into Paperless and a "mark as done" suggestion.
   - Private vs. business: tags `Privat` / `Gewerblich`. Postbox documents and the tax overview get the tag chosen under Automation (default `Privat`). "Create tax tags" also creates the saved views `Steuer <year>`, `Steuer <year> – Privat` and `Steuer <year> – Gewerblich` in the Paperless sidebar, and the checklist can be filtered by private/business.
+- Tax groups recognise many more keywords: statutory and private health insurers, charities and parties, local transport subscriptions, trades, medical billing offices, ALG I, pension service, Airbnb payouts, tax software, further unions, chambers and crypto exchanges.
 
 ### Fixed
+- Tax group "Handwerkerleistungen" never matched its category and missed e.g. "Malermeister".
+- Nursing services, kindergartens and first-aid courses run by charities no longer count as donations.
+- Tax software, dog tax, vehicle tax and fines no longer appear under "Zahlungen an/vom Finanzamt".
 - Paperless-ngx: connection test and upload failed with "HTTP 406" on current Paperless-ngx (2.x, API versions 9/10). Kontolupe no longer pins an old API version and uses the server's default.
 
 ## [1.1.0] – 2026-12-13
