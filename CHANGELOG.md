@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows [Kee
 - German README is now the default (`README.md`), English in `README.en.md`; uniform screenshot gallery.
 - Animated tour, 30-second demo command and project contact addresses in the README.
 
+### Fixed
+- Paperless-ngx: connection test and upload failed with "HTTP 406" on current Paperless-ngx (2.x, API versions 9/10). Kontolupe no longer pins an old API version and uses the server's default.
+
 ## [1.1.0] – 2026-12-13
 
 ### Added
