@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - CasaOS / ZimaOS app definition (`casaos/docker-compose.yml`).
 - German README is now the default (`README.md`), English in `README.en.md`; uniform screenshot gallery.
 - Animated tour, 30-second demo command and project contact addresses in the README.
+- README redesign: cover image (German and English), key figures, uniform badges, light/dark screenshot and an "Under the hood" section.
 - Tax groups recognise many more keywords: statutory and private health insurers, charities and parties, local transport subscriptions, trades, medical billing offices, ALG I, pension service, Airbnb payouts, tax software, further unions, chambers and crypto exchanges.
 
 ### Fixed

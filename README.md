@@ -1,45 +1,93 @@
-<div align="center">
+<p align="center">
+  <b>Deutsch</b> ·
+  <a href="README.en.md">English</a>
+</p>
 
-<img src="app/public/icon.svg" width="72" alt="">
+<img alt="Kontolupe: deine comdirect-Konten und dein Depot, selbst gehostet, verschlüsselt, ohne Cloud. Daneben die Übersicht der App im hellen und dunklen Design" src="docs/images/cover.png" width="100%">
 
-# Kontolupe
+<p align="center">
+  <b>Dein Finanz-Cockpit, das dein Heimnetz nie verlässt.</b><br>
+  Budgets, Prognosen, Abo-Radar, Depot und ein fertiges Steuer-Paket aus deinen comdirect-Daten.<br>
+  Ein einzelner Docker-Container, ohne Cloud, ohne Tracker, ohne npm-Abhängigkeiten.
+</p>
 
-**Selbst gehostete Web-App für deine comdirect-Konten und dein Depot – verschlüsselt, mehrbenutzerfähig, ohne Abhängigkeiten.**
+<table align="center">
+  <tr>
+    <td align="center" width="25%"><h3>0</h3>npm-Abhängigkeiten<br><sub>nur Node.js 22, eigener PDF-, ZIP- und SMTP-Code</sub></td>
+    <td align="center" width="25%"><h3>~100 MB</h3>Arbeitsspeicher<br><sub>ein Container, amd64 und arm64</sub></td>
+    <td align="center" width="25%"><h3>21</h3>Steuergruppen<br><sub>mit passender Anlage und Beleg-Checkliste</sub></td>
+    <td align="center" width="25%"><h3>12</h3>Sprachen<br><sub>automatisch aus dem Browser erkannt</sub></td>
+  </tr>
+</table>
 
-[![CI](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml)
-[![Docker-Image](https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/docker.yml/badge.svg)](https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server)
-[![Lizenz: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Node 22](https://img.shields.io/badge/node-22-339933?logo=node.js&logoColor=white)
-![Plattformen](https://img.shields.io/badge/platform-amd64%20%7C%20arm64-informational)
+<p align="center">
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/t0m5d1n3r/kontolupe-server/ci.yml?branch=main&label=CI&labelColor=0d2a52"></a>
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/pkgs/container/kontolupe-server"><img alt="Docker-Image auf ghcr.io" src="https://img.shields.io/badge/ghcr.io-kontolupe--server-1f5fa8?labelColor=0d2a52&logo=docker&logoColor=white"></a>
+  <img alt="Plattformen amd64 und arm64" src="https://img.shields.io/badge/Plattform-amd64_%7C_arm64-3d4a5c?labelColor=0d2a52">
+  <img alt="Node 22" src="https://img.shields.io/badge/Node-22-3d4a5c?labelColor=0d2a52&logo=nodedotjs&logoColor=white">
+  <a href="LICENSE"><img alt="MIT-Lizenz" src="https://img.shields.io/badge/Lizenz-MIT-3d4a5c?labelColor=0d2a52"></a>
+</p>
 
-🇩🇪 Deutsch · [🇬🇧 English](README.en.md)
+<p align="center">
+  <a href="#demo-ausprobieren"><img alt="Demo in 30 Sekunden starten" src="https://img.shields.io/badge/Demo_in_30_Sekunden-1F5FA8?style=for-the-badge&logo=docker&logoColor=white"></a>
+  <a href="#schnellstart"><img alt="Schnellstart" src="https://img.shields.io/badge/Schnellstart-0D2A52?style=for-the-badge&logo=rocket&logoColor=white"></a>
+  <a href="https://github.com/t0m5d1n3r/kontolupe"><img alt="Kontolupe für Android" src="https://img.shields.io/badge/App_f%C3%BCr_Android-0D2A52?style=for-the-badge&logo=android&logoColor=white"></a>
+  <br>
+  <a href="https://github.com/t0m5d1n3r/kontolupe-server/issues"><img alt="Fehler melden oder Wunsch äußern" src="https://img.shields.io/badge/Fehler_%26_W%C3%BCnsche-0D2A52?style=flat-square&logo=github&logoColor=white"></a>
+  <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/Changelog-0D2A52?style=flat-square&logo=keepachangelog&logoColor=white"></a>
+</p>
 
-<img src="docs/images/tour.png" alt="Rundgang: Übersicht, Planung, Abo-Radar, Steuern, Depot, Automatik, Designs" width="900">
+> [!IMPORTANT]
+> Unabhängiges Community-Projekt. **Keine Verbindung zur comdirect bank AG**, weder unterstützt noch geprüft von ihr. „comdirect“ ist eine Marke ihres Inhabers. Nutzung auf eigene Verantwortung.
 
-**In 30 Sekunden ausprobieren – erfundene Daten, kein Bankkonto nötig:**
+> [!NOTE]
+> **Früher „Finance Console“.** Seit Version 1.1 heißt das Projekt Kontolupe, genau wie die [Kontolupe-App für Android](https://github.com/t0m5d1n3r/kontolupe), die deine comdirect-Konten direkt auf dem Handy zeigt. Du nutzt noch die Finance Console? Siehe [Umstieg von der Finance Console](#umstieg-von-der-finance-console), deine Daten bleiben erhalten.
 
-</div>
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Bleibt bei dir</b><br>
+      Läuft in deinem Heimnetz und spricht nur mit der offiziellen comdirect REST API, auf Wunsch mit deinem Paperless-ngx und Mailserver.
+      Keine Cloud, keine Telemetrie, keine externen Schriften oder Skripte.
+    </td>
+    <td width="33%" valign="top">
+      <b>Sicher ab Werk</b><br>
+      Zugangsdaten im AES-256-GCM-Tresor, Bank-Tokens nur im Arbeitsspeicher, Auto-Sperre.
+      Container ohne root, schreibgeschützt, ohne Capabilities. Handel ist aus, bis du ihn einschaltest.
+    </td>
+    <td width="33%" valign="top">
+      <b>Weniger Papierkram</b><br>
+      Umsätze landen automatisch in 21 Steuergruppen, die Beleg-Checkliste zeigt, was fehlt.
+      Steuer-Paket als PDF, CSV und ZIP, Postbox-PDFs und Monatsbericht gehen direkt an Paperless-ngx.
+    </td>
+  </tr>
+</table>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img alt="Kontolupe-Übersicht mit Gesamtvermögen, Girokonten, Depotwert, Gewinn und Verlust, Aufteilung des Vermögens und den größten Tagesbewegungen" src="docs/images/dashboard.png" width="100%">
+</picture>
+
+<sub>Die Übersicht im Demo-Modus mit erfundenen Daten. GitHub zeigt das Bild passend zu deinem hellen oder dunklen Design.</sub>
+
+## In 30 Sekunden ausprobieren
+
+Erfundene Daten, kein Bankkonto nötig:
 
 ```bash
 docker run --rm -p 8443:8443 -e DEMO_MODE=true ghcr.io/t0m5d1n3r/kontolupe-server:latest
 ```
 
-Dann `https://localhost:8443` öffnen – mehr unter [Demo ausprobieren](#demo-ausprobieren).
+Dann `https://localhost:8443` öffnen, mehr unter [Demo ausprobieren](#demo-ausprobieren).
 
-Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimnetz. Sie nutzt die offizielle **comdirect REST API**, verwahrt deine Zugangsdaten in einem verschlüsselten Tresor und macht aus deinen Bankdaten Budgets, Prognosen, Abo-Warnungen, Steuerübersichten und Monatsberichte – ohne Cloud-Dienst, Tracker oder externe Bibliotheken.
-
-> [!NOTE]
-> **Früher „Finance Console“.** Seit Version 1.1 heißt das Projekt Kontolupe – genau wie die [Kontolupe-App für Android](https://github.com/t0m5d1n3r/kontolupe), die Ihre comdirect-Konten direkt auf dem Handy zeigt. Sie nutzen noch die Finance Console? Siehe [Umstieg von der Finance Console](#umstieg-von-der-finance-console) – Ihre Daten bleiben erhalten.
-
-> [!IMPORTANT]
-> Unabhängiges Community-Projekt. **Keine Verbindung zur comdirect bank AG**, weder unterstützt noch geprüft von ihr. „comdirect“ ist eine Marke ihres Inhabers. Nutzung auf eigene Verantwortung.
+Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimnetz. Sie nutzt die offizielle **comdirect REST API**, verwahrt deine Zugangsdaten in einem verschlüsselten Tresor und macht aus deinen Bankdaten Budgets, Prognosen, Abo-Warnungen, Steuerübersichten und Monatsberichte, ohne Cloud-Dienst, Tracker oder externe Bibliotheken.
 
 ## Inhalt
 
 - [Funktionen](#funktionen) · [Screenshots](#screenshots) · [Voraussetzungen](#voraussetzungen)
 - [Schnellstart](#schnellstart) · [Demo](#demo-ausprobieren) · [Ersteinrichtung](#ersteinrichtung)
 - [Einstellungen](#einstellungen) · [Update, Backup, Entfernen](#update-backup-und-entfernen)
-- [Sicherheit](#sicherheit) · [FAQ](#faq) · [Entwicklung](#entwicklung) · [Lizenz](#lizenz)
+- [Sicherheit](#sicherheit) · [FAQ](#faq) · [Unter der Haube](#unter-der-haube) · [Entwicklung](#entwicklung) · [Lizenz](#lizenz)
 
 ## Funktionen
 
@@ -61,6 +109,8 @@ Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimn
 | **Sprachen** | 12 Sprachen (u. a. Englisch, Französisch, Spanisch, Türkisch, Russisch, Ukrainisch, Chinesisch), automatisch aus der Browsersprache erkannt, je Benutzer gespeichert und jederzeit umschaltbar; Berichte und Mails in der Sprache des Benutzers |
 
 ## Screenshots
+
+<p align="center"><img src="docs/images/tour.png" alt="Rundgang: Übersicht, Planung, Abo-Radar, Steuern, Depot, Automatik, Designs" width="900"></p>
 
 <table>
 <tr>
@@ -300,6 +350,22 @@ Derzeit nur comdirect. Weitere Banken werden geprüft – gern ein Issue anlegen
 
 Nein. Steuerübersicht, Checkliste und Schätzungen sind Hilfen zum Sammeln von Belegen, ohne Gewähr.
 </details>
+
+## Unter der Haube
+
+Die Kontolupe ist bewusst klein gehalten: kein Framework, kein Build-Schritt, keine Pakete aus npm. Alles, was sonst eine Bibliothek erledigt, steckt in wenigen, lesbaren Modulen.
+
+| Modul | Aufgabe |
+|---|---|
+| [`app/server.mjs`](app/server.mjs) | HTTPS-Server, Sitzungen, Rollen, CSRF-Schutz, IP-Filter, Ratenbegrenzung |
+| [`app/vault.mjs`](app/vault.mjs) | Tresor für die Zugangsdaten: AES-256-GCM, Schlüssel per scrypt aus der Passphrase |
+| [`app/comdirect.mjs`](app/comdirect.mjs) · [`app/fetchers.mjs`](app/fetchers.mjs) | comdirect REST API mit OAuth und Push-TAN, Abruf aller Seiten |
+| [`app/pdf.mjs`](app/pdf.mjs) · [`app/zip.mjs`](app/zip.mjs) | eigener PDF-Generator und ZIP-Schreiber für Steuer-Paket, Monatsbericht und Export |
+| [`app/mailer.mjs`](app/mailer.mjs) | kleiner SMTP-Client (SMTPS, STARTTLS) für den Monatsbericht |
+| [`app/paperless.mjs`](app/paperless.mjs) · [`app/automation.mjs`](app/automation.mjs) | Upload nach Paperless-ngx mit Tags, Automatik nach jeder Anmeldung |
+| [`app/public/`](app/public) | Oberfläche in reinem JavaScript, 19 Farbthemes, 10 Stile, 12 Sprachen |
+
+Jede Änderung läuft durch die [CI](.github/workflows/ci.yml): Syntaxprüfung, Tests mit Node 22 und 24 und ein Image-Build mit Rauchtest im Demo-Modus. Die Docker-Images für amd64 und arm64 baut GitHub Actions und veröffentlicht sie auf `ghcr.io`.
 
 ## Entwicklung
 
