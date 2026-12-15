@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { makeData, fakeCd } from '../app/demo/data.mjs';
 const A = new URL('../app/', import.meta.url).href;
-const { buildMonthlyReport, buildTaxPack, syncPaperless } = await import(A + 'automation.mjs');
+const { buildMonthlyReport, buildTaxPack, syncPaperless, taxYearOfDoc, setupTaxStructure, sendTaxOverview, loadTaxDocs } = await import(A + 'automation.mjs');
+import { fakePaperless } from './helpers.mjs';
 const I = await import(A + 'public/insights.mjs');
 const { DEFAULT_RULES, setOwnIbans } = await import(A + 'public/shared.mjs');
 const { sendMail } = await import(A + 'mailer.mjs');
@@ -73,31 +74,64 @@ t('taxpack docs', names.some((n) => /Dividendengutschrift/.test(n)) && names.som
 t('taxpack excludes old steuerbescheinigung', !names.some((n) => /Jahressteuerbescheinigung 2025/.test(n)), names);
 fs.writeFileSync(OUT + '/steuer.pdf', tp.files[0].data);
 
-// --- Paperless (Fake) ---
-const uploads = []; const objs = { tags: [], document_types: [], correspondents: [] }; let nid = 1;
-const pl = http.createServer((req, res) => {
-  if (req.headers.authorization !== 'Token TESTTOKEN') { res.writeHead(401); return res.end('{}'); }
-  // wie Paperless-ngx 2.x: nur API-Version 9 und 10, sonst 406
-  const ver = /version=(\d+)/.exec(req.headers.accept || '')?.[1]; if (ver && !['9', '10'].includes(ver)) { res.writeHead(406); return res.end('{"detail":"Invalid version in Accept header."}'); }
-  const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
-    const u = new URL(req.url, 'http://x'); const m = u.pathname.match(/^\/api\/(tags|document_types|correspondents)\/$/);
-    if (m && req.method === 'GET') { const n = u.searchParams.get('name__iexact'); const r = n ? objs[m[1]].filter((o) => o.name.toLowerCase() === n.toLowerCase()) : objs[m[1]]; res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ count: r.length, results: r })); }
-    if (m && req.method === 'POST') { const o = { id: nid++, ...JSON.parse(Buffer.concat(chunks)) }; objs[m[1]].push(o); res.writeHead(201); return res.end(JSON.stringify(o)); }
-    if (u.pathname === '/api/documents/post_document/') { const body = Buffer.concat(chunks).toString('latin1'); uploads.push(body); res.writeHead(200); return res.end(JSON.stringify('task-' + uploads.length)); }
-    res.writeHead(404); res.end('{}');
-  });
-}).listen(18733);
-const plCfg = { url: 'http://127.0.0.1:18733', token: 'TESTTOKEN', tags: 'comdirect, bank', correspondent: 'comdirect', docTypes: true, noAds: true };
+// --- Paperless (Fake, verhaelt sich wie Paperless-ngx 2.x) ---
+const PL = await fakePaperless(); const uploads = PL.uploads, objs = PL.objs;
+const plCfg = { url: PL.url, token: 'TESTTOKEN', tags: 'comdirect, bank', correspondent: 'comdirect', docTypes: true, noAds: true };
 t('pl test', (await testPaperless(plCfg)).ok);
 let threw = false; try { await testPaperless({ ...plCfg, token: 'x' }); } catch (e) { threw = /Token/.test(e.message); } t('pl bad token', threw);
 const state = { synced: [] };
 const r1 = await syncPaperless(cd, plCfg, state);
 t('pl sync', r1.uploaded === 4 && uploads.length === 4, r1);
-t('pl objs', objs.tags.length === 2 && objs.correspondents.length === 1 && objs.document_types.length >= 3, objs);
-t('pl fields', /name="created"\r\n\r\n2026-11-02/.test(uploads.find((u) => u.includes('Finanzreport'))) && (uploads[0].match(/name="tags"/g) || []).length === 2, uploads[0].slice(0, 600));
+// comdirect, bank + Steuer 2026, Steuer 2025 (Jahressteuerbescheinigung 2025), Kapital
+t('pl objs', objs.tags.map((x) => x.name).sort().join('|') === 'Kapital|Steuer 2025|Steuer 2026|bank|comdirect' && objs.correspondents.length === 1 && objs.document_types.length >= 3, objs);
+t('pl fields', /name="created"\r\n\r\n2026-11-02/.test(uploads.find((u) => u.includes('Finanzreport'))) && (uploads.find((u) => u.includes('Finanzreport')).match(/name="tags"/g) || []).length === 2, uploads[0].slice(0, 600));
+const tagId = (n) => objs.tags.find((x) => x.name === n)?.id;
+const docBy = (re) => PL.docs.find((d) => re.test(d.title));
+t('pl tax tags', r1.tax === 3 && docBy(/Dividendengutschrift/).tags.includes(tagId('Steuer 2026')) && docBy(/Dividendengutschrift/).tags.includes(tagId('Kapital'))
+  && docBy(/Jahressteuerbescheinigung/).tags.includes(tagId('Steuer 2025')) && !docBy(/Finanzreport/).tags.includes(tagId('Steuer 2026')), PL.docs);
 const r2 = await syncPaperless(cd, plCfg, state);
 t('pl idempotent', r2.uploaded === 0 && r2.todo === 0, r2);
-pl.close();
+const r3 = await syncPaperless(cd, { ...plCfg, taxTags: false }, { synced: [] });
+t('pl taxTags off', r3.uploaded === 4 && r3.tax === 0, r3);
+const before = PL.docs.length;
+await syncPaperless(cd, { ...plCfg, sphere: 'Gewerblich' }, { synced: [] });
+const gw = PL.docs.slice(before);
+t('pl sphere tag', gw.find((d) => /Dividendengutschrift/.test(d.title)).tags.includes(tagId('Gewerblich')) && !gw.find((d) => /Finanzreport/.test(d.title)).tags.includes(tagId('Gewerblich')), gw);
+PL.docs.splice(before);
+
+// Steuerjahr eines Postbox-Dokuments
+const ty = (name, dateCreation, advertisement = false) => taxYearOfDoc({ name, dateCreation, advertisement });
+t('ty explicit year', ty('Jahressteuerbescheinigung 2025', '2026-02-15') === 2025);
+t('ty prev year', ty('Jahressteuerbescheinigung', '2027-02-15') === 2026 && ty('Ex-post-Kosteninformation', '2027-03-01') === 2026);
+t('ty same year', ty('Dividendengutschrift iShares', '2027-02-15') === 2027 && ty('Wertpapierabrechnung Kauf SAP SE', '2026-03-10') === 2026);
+t('ty finanzreport', ty('Finanzreport Nr. 11 per 01.11.2026', '2026-11-02') === null && ty('Finanzreport Nr. 12 per 31.12.2026', '2027-01-03') === 2026);
+t('ty none', ty('Kontoauszug', '2026-03-01') === null && ty('Steuerinfo Werbung', '2026-03-01', true) === null);
+
+// Steuer-Schema anlegen, Übersicht senden, Belege lesen
+const c1 = await setupTaxStructure(plCfg, 2026);
+t('setup creates missing', c1.tags.includes('Steuer-Paket') && c1.tags.includes('Vorsorge') && c1.tags.includes('Privat') && !c1.tags.includes('Kapital') && !c1.tags.includes('Steuer 2026') && c1.document_types.includes('Rechnung'), c1);
+const sv = objs.saved_views.find((v) => v.name === 'Steuer 2026 – Gewerblich');
+t('setup saved views', c1.saved_views.length === 3 && sv && sv.show_in_sidebar === true && JSON.stringify(sv.filter_rules) === JSON.stringify([{ rule_type: 6, value: String(tagId('Steuer 2026')) }, { rule_type: 6, value: String(tagId('Gewerblich')) }]), objs.saved_views);
+const c2 = await setupTaxStructure(plCfg, 2026);
+t('setup idempotent', c2.tags.length === 0 && c2.document_types.length === 0 && c2.saved_views.length === 0, c2);
+const so = await sendTaxOverview(cd, 2026, { rules, settings: { tax: { fsa: 1000 } }, notes: {} }, { ...plCfg, sphere: 'Privat' });
+const sod = docBy(/^Steuer-Übersicht 2026 \(Stand /);
+t('send overview', so.title.startsWith('Steuer-Übersicht 2026') && sod && sod.tags.includes(tagId('Steuer 2026')) && sod.tags.includes(tagId('Steuer-Paket')) && sod.tags.includes(tagId('Privat')) && /%PDF-/.test(uploads.at(-1)), { so, sod });
+// manuell abgelegte Belege (wie in Paperless getaggt) + viele weitere fuer die Seitenaufteilung
+const hm = PL.add('correspondents', 'HanseMerkur');
+PL.docs.push({ id: 9001, title: 'Beitragsbescheinigung 2026', created: '2027-01-20', tags: [tagId('Steuer 2026'), tagId('Vorsorge'), tagId('Privat')], correspondent: hm, document_type: objs.document_types.find((x) => x.name === 'Bescheinigung').id });
+for (let i = 0; i < 120; i++) PL.docs.push({ id: 10000 + i, title: `Rezept ${i}`, created: '2026-05-01', tags: [tagId('Steuer 2026')], correspondent: null, document_type: null });
+const ld = await loadTaxDocs(plCfg, 2026);
+const bb = ld.docs.find((d) => d.id === 9001);
+t('load docs paged', ld.docs.length === 2 + 1 + 1 + 120, ld.docs.length);
+t('load docs names', bb && bb.corr === 'HanseMerkur' && bb.type === 'Bescheinigung' && bb.tags.includes('Vorsorge') && ld.secTagIds['Vorsorge & Versicherungen'] === tagId('Vorsorge'), bb);
+const mt = I.paperlessMatch(ld.docs);
+t('match', mt.byItem.kv?.[0]?.id === 9001 && mt.pack.length === 1 && mt.bySec['Kapital & Vermögen']?.length === 2 && mt.byItem.krankheit?.length === 120, Object.fromEntries(Object.entries(mt.byItem).map(([k, v]) => [k, v.length])));
+t('load no tag', (await loadTaxDocs(plCfg, 2019)).tagId === null);
+t('load sphere ids', ld.sphereTagIds.Privat === tagId('Privat') && ld.sphereTagIds.Gewerblich === tagId('Gewerblich'), ld.sphereTagIds);
+const mp = I.paperlessMatch(ld.docs, 'Privat'), mg = I.paperlessMatch(ld.docs, 'Gewerblich');
+t('match sphere', mt.spheres.Privat === 1 && mt.spheres[''] === 122 && mp.byItem.kv?.length === 1 && !mp.byItem.krankheit && !mg.byItem.kv && mg.pack.length === 0, { s: mt.spheres, p: Object.keys(mp.byItem), g: Object.keys(mg.byItem) });
+PL.close();
 
 // --- SMTP (Fake, unverschluesselt) ---
 let mailData = '', authSeen = '';

@@ -52,7 +52,7 @@ Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimn
 | **Depot** | Positionen, Depotumsätze, Dividendenkalender, Freistellungsauftrag, Vorabpauschale (Schätzung), Kosten, Aufteilung nach Region/Art/Branche mit Hinweisen zum Umschichten |
 | **Orders & Handel** | Orderbuch, Orders löschen; Handel mit Kostenausweis, Validierung und TAN – **standardmäßig aus** |
 | **Postbox** | Dokumente auflisten, ansehen, herunterladen |
-| **Steuern** | Jahresübersicht in 21 Steuergruppen mit passender Anlage, **Beleg-Checkliste** je Jahr, **Steuer-Paket** (PDF, Excel-CSV, Postbox-Dokumente als ZIP) |
+| **Steuern** | Jahresübersicht in 21 Steuergruppen mit passender Anlage, **Beleg-Checkliste** je Jahr, **Steuer-Paket** (PDF, Excel-CSV, Postbox-Dokumente als ZIP); mit **Paperless-ngx als Steuerablage**: Tags „Steuer &lt;Jahr&gt;“, „Privat“/„Gewerblich“ plus Bereich, gespeicherte Ansichten je Jahr, Steuer-Übersicht nach Paperless, Checkliste zeigt die dort abgelegten Belege |
 | **Automatik** | Nach jeder Anmeldung: neue Postbox-PDFs an **Paperless-ngx**, **Monatsbericht** als PDF per Mail und/oder an Paperless |
 | **Export-Center** | Beliebiger Zeitraum, CSV/JSON, Konten, Depot, Orders, Verlauf, HTML-Bericht und Postbox-PDFs in einem ZIP |
 | **Mehrbenutzer** | Rollen Besitzer, Mitglied, Nur lesen; Einladungs-Codes, eigene Passphrase je Person; Übersicht aller Anmeldungen und Sitzungen |

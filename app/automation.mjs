@@ -2,8 +2,8 @@
 import * as F from './fetchers.mjs';
 import { Pdf, COLORS } from './pdf.mjs';
 import { summarize, recurring, num, dateOf, counterparty, purpose, categorize, setOwnIbans, docType, docFileName, toCsv, UMBUCHUNG } from './public/shared.mjs';
-import { addMonths, monthEnd, monthLabel, budgetStatus, radar, goalStatus, taxSummary, fsaStatus, dividendCalendar, vorabpauschale, costSummary, TAX_GROUPS, txKey, checklistStatus, suggestProfile } from './public/insights.mjs';
-import { ensureNamed, uploadDocument } from './paperless.mjs';
+import { addMonths, monthEnd, monthLabel, budgetStatus, radar, goalStatus, taxSummary, fsaStatus, dividendCalendar, vorabpauschale, costSummary, TAX_GROUPS, txKey, checklistStatus, suggestProfile, PL_YEAR_TAG, PL_PACK_TAG, PL_SEC_TAGS, PL_DOC_TYPES, PL_SPHERES } from './public/insights.mjs';
+import { ensureNamed, uploadDocument, findNamed, nameMap, listDocumentsByTags, ensureSavedView } from './paperless.mjs';
 import { translatorFor, pdfLang } from './i18n-server.mjs';
 
 // Sprache: ctx.tr (Übersetzer aus i18n-server, z. B. der Sprache des Besitzers); ohne = deutsch.
@@ -129,6 +129,26 @@ export async function buildMonthlyReport(cd, month, ctx) {
 const TAX_DOC_IN_YEAR = /steuer|abrechnung|gutschrift|ausschüttung|ausschuettung|dividende|ertrag|vorabpauschale|kosten|zinsen|fälligkeit|faelligkeit|verlust/i;
 const TAX_DOC_NEXT_YEAR = /steuer|jahres|ex.?post|kosteninformation|erträgnis|ertraegnis|verlust|vorabpauschale|depotauszug|finanzreport/i;
 
+// Belege, die im Folgejahr fuer das Vorjahr kommen (nur Januar bis Mai)
+const TAX_DOC_PREV_YEAR = /jahressteuer|steuerbescheinigung|jahres|ex.?post|kosteninformation|erträgnisaufstellung|ertraegnisaufstellung|verlustbescheinigung|vorabpauschale/i;
+/**
+ * Steuerjahr eines Postbox-Dokuments (Zahl) oder null, wenn es nicht steuerrelevant ist.
+ * Eine Jahreszahl im Namen gewinnt („Jahressteuerbescheinigung 2025“), sonst Jahresbelege aus Jan.–Mai
+ * fuer das Vorjahr, sonst das Erstellungsjahr. Werbung ist nie steuerrelevant, Monatsauszuege nur im Januar.
+ */
+export function taxYearOfDoc(d) {
+  const name = String(d?.name || ''); const created = dateOf(d?.dateCreation);
+  if (d?.advertisement || !created) return null;
+  if (!TAX_DOC_IN_YEAR.test(name) && !TAX_DOC_NEXT_YEAR.test(name)) return null;
+  const y = Number(created.slice(0, 4)), m = Number(created.slice(5, 7));
+  // Monatsauszuege: nur der Januar-Auszug (Jahresendstand) zaehlt, und zwar fuers Vorjahr
+  if (/finanzreport|depotauszug/i.test(name)) return m === 1 ? y - 1 : null;
+  const ys = name.match(/\b20\d\d\b/g);
+  if (ys) return Number(ys[ys.length - 1]);
+  if (m <= 5 && TAX_DOC_PREV_YEAR.test(name)) return y - 1;
+  return TAX_DOC_IN_YEAR.test(name) ? y : null;
+}
+
 export async function buildTaxPack(cd, year, ctx, { withDocs = true } = {}) {
   const { rules, settings = {} } = ctx;
   const y = String(year);
@@ -214,13 +234,18 @@ export async function syncPaperless(cd, cfg, state, { limit = 100, log = () => {
   const tagIds = [];
   for (const t of String(cfg.tags || 'comdirect').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 5)) tagIds.push(await ensureNamed(cfg, 'tags', t, cache));
   const corr = cfg.correspondent ? await ensureNamed(cfg, 'correspondents', cfg.correspondent, cache) : null;
+  res.tax = 0;
   for (const d of todo.slice(0, limit)) {
     try {
       const r = await F.fetchDocument(cd, d);
       if (!r) { res.failed++; res.errors.push(`${d.name}: bei comdirect nicht abrufbar`); continue; }
       if (r.ext !== 'pdf') { done.add(d.documentId); state.synced = [...done].slice(-5000); res.skipped = (res.skipped || 0) + 1; continue; } // Paperless verarbeitet nur PDFs zuverlaessig
       const dt = cfg.docTypes !== false ? await ensureNamed(cfg, 'document_types', docType(d), cache) : null;
-      await uploadDocument(cfg, { buf: r.buf, filename: docFileName(d, r.ext), mime: r.ext === 'html' ? 'text/html' : 'application/pdf', title: String(d.name || 'comdirect Dokument').slice(0, 120), created: dateOf(d.dateCreation) || undefined, tags: tagIds, documentType: dt, correspondent: corr });
+      // Steuerrelevante Dokumente zusaetzlich mit „Steuer <Jahr>“ und Bereich „Kapital“ (Schema der Beleg-Checkliste)
+      const ty = cfg.taxTags !== false ? taxYearOfDoc(d) : null;
+      const tags = ty ? [...tagIds, await ensureNamed(cfg, 'tags', PL_YEAR_TAG(ty), cache), await ensureNamed(cfg, 'tags', PL_SEC_TAGS['Kapital & Vermögen'], cache), ...await sphereTag(cfg, cache)] : tagIds;
+      await uploadDocument(cfg, { buf: r.buf, filename: docFileName(d, r.ext), mime: r.ext === 'html' ? 'text/html' : 'application/pdf', title: String(d.name || 'comdirect Dokument').slice(0, 120), created: dateOf(d.dateCreation) || undefined, tags, documentType: dt, correspondent: corr });
+      if (ty) res.tax++;
       done.add(d.documentId); res.uploaded++;
       state.synced = [...done].slice(-5000);
     } catch (e) {
@@ -237,4 +262,50 @@ export async function markAllSynced(cd, state, since) {
   const list = await F.fetchDocumentList(cd, { from: since || null });
   state.synced = [...new Set([...(state.synced || []), ...list.map((d) => d.documentId)])].slice(-5000);
   return list.length;
+}
+
+// ---------------- Paperless als Steuerablage ----------------
+/** Tag „Privat“/„Gewerblich“ laut Einstellung (cfg.sphere) als Liste mit 0 oder 1 ID. */
+async function sphereTag(cfg, cache) {
+  return PL_SPHERES.includes(cfg.sphere) ? [await ensureNamed(cfg, 'tags', cfg.sphere, cache)] : [];
+}
+/**
+ * Steuer-Schema anlegen, soweit es fehlt: Tags (Jahr, Privat/Gewerblich, Bereiche, Steuer-Paket), Dokumenttypen
+ * und gespeicherte Ansichten „Steuer <Jahr>“, „… – Privat“, „… – Gewerblich“ (Filter in der Paperless-Seitenleiste).
+ */
+export async function setupTaxStructure(cfg, year) {
+  const created = { tags: [], document_types: [], saved_views: [] }; const cache = new Map();
+  const add = (k) => (n) => created[k].push(n);
+  for (const t of [PL_YEAR_TAG(year), ...PL_SPHERES, PL_PACK_TAG, ...Object.values(PL_SEC_TAGS)]) await ensureNamed(cfg, 'tags', t, cache, add('tags'));
+  for (const t of PL_DOC_TYPES) await ensureNamed(cfg, 'document_types', t, cache, add('document_types'));
+  const yt = await ensureNamed(cfg, 'tags', PL_YEAR_TAG(year), cache);
+  await ensureSavedView(cfg, PL_YEAR_TAG(year), [yt], add('saved_views'));
+  for (const s of PL_SPHERES) await ensureSavedView(cfg, `${PL_YEAR_TAG(year)} – ${s}`, [yt, await ensureNamed(cfg, 'tags', s, cache)], add('saved_views'));
+  return created;
+}
+
+/** Steuer-Übersicht (PDF) eines Jahres mit „Steuer <Jahr>“ und „Steuer-Paket“ an Paperless senden. */
+export async function sendTaxOverview(cd, year, ctx, cfg) {
+  const y = String(year);
+  const { files, info } = await buildTaxPack(cd, y, ctx, { withDocs: false });
+  const pdf = files.find((f) => f.name.endsWith('.pdf'));
+  const cache = new Map(); const d = today();
+  const tags = [await ensureNamed(cfg, 'tags', PL_YEAR_TAG(y), cache), await ensureNamed(cfg, 'tags', PL_PACK_TAG, cache), ...await sphereTag(cfg, cache)];
+  // Titel mit Stand: jede Fassung ist ein eigenes Dokument, Paperless verwirft nur bytegleiche Dateien
+  const title = `Steuer-Übersicht ${y} (Stand ${d})`;
+  const task = await uploadDocument(cfg, { buf: pdf.data, filename: `Steuer-Uebersicht_${y}_${d}.pdf`, title, created: d, tags, documentType: await ensureNamed(cfg, 'document_types', 'Steuer-Übersicht', cache) });
+  return { title, task, groups: info.groups.filter((g) => g.count).length };
+}
+
+/** Alle Belege mit „Steuer <Jahr>“ aus Paperless (nur Metadaten), Tag-/Typ-/Korrespondenten-Namen aufgeloest. */
+export async function loadTaxDocs(cfg, year) {
+  const tagId = await findNamed(cfg, 'tags', PL_YEAR_TAG(year));
+  if (!tagId) return { tagId: null, docs: [] };
+  const list = await listDocumentsByTags(cfg, [tagId]);
+  const [tags, types, corrs] = await Promise.all([nameMap(cfg, 'tags'), nameMap(cfg, 'document_types'), nameMap(cfg, 'correspondents')]);
+  const docs = list.map((d) => ({ id: d.id, title: String(d.title || ''), created: String(d.created || '').slice(0, 10), tags: (d.tags || []).map((t) => tags.get(t)).filter(Boolean), type: types.get(d.document_type) || '', corr: corrs.get(d.correspondent) || '' }));
+  // Tag-IDs der Bereiche, damit die Oberflaeche auf die gefilterte Paperless-Suche verlinken kann
+  const secTagIds = {}; for (const [id, name] of tags) { const i = Object.values(PL_SEC_TAGS).findIndex((n) => n.toLowerCase() === String(name).toLowerCase()); if (i >= 0) secTagIds[Object.keys(PL_SEC_TAGS)[i]] = id; }
+  const sphereTagIds = {}; for (const [id, name] of tags) { const s = PL_SPHERES.find((x) => x.toLowerCase() === String(name).toLowerCase()); if (s) sphereTagIds[s] = id; }
+  return { tagId, secTagIds, sphereTagIds, docs };
 }
