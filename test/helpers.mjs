@@ -55,7 +55,7 @@ export function checker() {
 // Hochgeladene Dokumente landen mit Titel und Tags in der Dokumentliste.
 export async function fakePaperless(token = 'TESTTOKEN') {
   const http = await import('node:http');
-  const objs = { tags: [], document_types: [], correspondents: [] }; const docs = []; const uploads = []; let nid = 1;
+  const objs = { tags: [], document_types: [], correspondents: [], saved_views: [] }; const docs = []; const uploads = []; let nid = 1;
   const page = (u, list) => {
     const size = Number(u.searchParams.get('page_size')) || 25, p = Number(u.searchParams.get('page')) || 1;
     const nxt = new URL(u.href); nxt.searchParams.set('page', String(p + 1));
@@ -66,7 +66,7 @@ export async function fakePaperless(token = 'TESTTOKEN') {
     if (req.headers.authorization !== 'Token ' + token) return out(401, {});
     const ver = /version=(\d+)/.exec(req.headers.accept || '')?.[1]; if (ver && !['9', '10'].includes(ver)) return out(406, { detail: 'Invalid version in Accept header.' });
     const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
-      const u = new URL(req.url, 'http://x'); const m = u.pathname.match(/^\/api\/(tags|document_types|correspondents)\/$/);
+      const u = new URL(req.url, 'http://x'); const m = u.pathname.match(/^\/api\/(tags|document_types|correspondents|saved_views)\/$/);
       if (m && req.method === 'GET') { const n = u.searchParams.get('name__iexact'); return out(200, page(u, n ? objs[m[1]].filter((o) => o.name.toLowerCase() === n.toLowerCase()) : objs[m[1]])); }
       if (m && req.method === 'POST') { const o = { id: nid++, ...JSON.parse(Buffer.concat(chunks)) }; objs[m[1]].push(o); return out(201, o); }
       if (u.pathname === '/api/documents/' && req.method === 'GET') {

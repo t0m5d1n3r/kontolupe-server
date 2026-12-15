@@ -196,7 +196,7 @@ function sanitizeNote(n) {
 }
 
 // ---------------- Automatik ----------------
-const AUTO_DEFAULT = { paperless: { enabled: false, url: '', token: '', ca: '', insecure: false, tags: 'comdirect', correspondent: 'comdirect', docTypes: true, noAds: true, taxTags: true, since: '' }, report: { enabled: false, mail: false, paperless: false }, mail: { host: '', port: 587, security: 'starttls', user: '', pass: '', from: '', to: '', insecure: false }, synced: [], lastReport: '', log: [] };
+const AUTO_DEFAULT = { paperless: { enabled: false, url: '', token: '', ca: '', insecure: false, tags: 'comdirect', correspondent: 'comdirect', docTypes: true, noAds: true, taxTags: true, sphere: 'Privat', since: '' }, report: { enabled: false, mail: false, paperless: false }, mail: { host: '', port: 587, security: 'starttls', user: '', pass: '', from: '', to: '', insecure: false }, synced: [], lastReport: '', log: [] };
 function auto() {
   store.auto ||= {};
   for (const [k, v] of Object.entries(AUTO_DEFAULT)) store.auto[k] = Array.isArray(v) ? (store.auto[k] || []) : typeof v === 'object' ? { ...v, ...(store.auto[k] || {}) } : (store.auto[k] ?? v);
@@ -790,7 +790,7 @@ async function handle(req, res) {
       const b = await readJson(req); const year = yearOf(b.year); if (!year) return fail(res, 400, 'Ungültiges Jahr');
       try {
         const c = await setupTaxStructure(pc, year);
-        audit('paperless.taxsetup', { year, tags: c.tags.length, types: c.document_types.length }, ip);
+        audit('paperless.taxsetup', { year, tags: c.tags.length, types: c.document_types.length, views: c.saved_views.length }, ip);
         return send(res, 200, { ok: true, ...c });
       } catch (e) { return fail(res, 502, e.message); }
     }
@@ -824,6 +824,7 @@ async function handle(req, res) {
         if (x.tags !== undefined) a.paperless.tags = str(x.tags, 120);
         if (x.correspondent !== undefined) a.paperless.correspondent = str(x.correspondent, 60);
         if (x.since !== undefined) a.paperless.since = isIsoDate(x.since) ? x.since : '';
+        if (x.sphere !== undefined) a.paperless.sphere = ['Privat', 'Gewerblich'].includes(x.sphere) ? x.sphere : '';
       }
       if (b.report) for (const k of ['enabled', 'mail', 'paperless']) if (b.report[k] !== undefined) a.report[k] = !!b.report[k];
       if (b.mail) {

@@ -101,3 +101,18 @@ export async function nameMap(cfg, kind) {
 export async function listDocumentsByTags(cfg, tagIds) {
   return listAll(cfg, `/api/documents/?tags__id__all=${tagIds.map(Number).join(',')}&ordering=created&fields=id,title,created,tags,document_type,correspondent`);
 }
+
+/**
+ * Gespeicherte Ansicht (Seitenleiste) mit Filter „hat alle Tags“ anlegen, falls es keine mit diesem Namen gibt.
+ * rule_type 6 = FILTER_HAS_TAGS_ALL. show_* nur fuer API < 10, neuere Versionen werten sie als Sichtbarkeits-Einstellung.
+ */
+export async function ensureSavedView(cfg, name, tagIds, onCreate) {
+  const all = await listAll(cfg, '/api/saved_views/', 5);
+  if (all.some((v) => String(v.name).toLowerCase() === name.toLowerCase())) return false;
+  const body = Buffer.from(JSON.stringify({ name, sort_field: 'created', sort_reverse: true, show_on_dashboard: false, show_in_sidebar: true,
+    filter_rules: tagIds.map((id) => ({ rule_type: 6, value: String(id) })) }), 'utf8');
+  const r = await request(cfg, 'POST', '/api/saved_views/', { body, headers: { 'Content-Type': 'application/json' } });
+  if (r.status !== 201 && r.status !== 200) throw new Error(`Paperless Ansicht anlegen: HTTP ${r.status} ${r.txt.slice(0, 150)}`);
+  if (onCreate) onCreate(name);
+  return true;
+}

@@ -264,6 +264,10 @@ export const PL_SEC_TAGS = {
 // weitere Schreibweisen, die als Bereich-Tag erkannt werden (klein geschrieben)
 const PL_SEC_ALIAS = { krankheitskosten: 'Gesundheit & Belastungen', versicherungen: 'Vorsorge & Versicherungen', haushalt: 'Wohnen & Haushalt', vermögen: 'Kapital & Vermögen', vermietung: 'Weitere Einkünfte' };
 export const PL_DOC_TYPES = ['Bescheinigung', 'Rechnung', 'Bescheid', 'Quittung', 'Abrechnung', 'Steuer-Übersicht'];
+// Zuordnung privat/gewerblich als eigener Tag, damit Paperless danach filtern kann
+export const PL_SPHERES = ['Privat', 'Gewerblich'];
+/** Privat/Gewerblich eines Belegs nach seinen Tags ('' = nicht zugeordnet). */
+export const plSphereOf = (tags = []) => PL_SPHERES.find((s) => tags.some((t) => String(t).toLowerCase() === s.toLowerCase())) || '';
 // Stichwoerter je Checklisten-Punkt (Titel, Dokumenttyp und Korrespondent des Belegs); der erste passende Punkt gewinnt
 const PL_HINTS = {
   vast: /elster|belegabruf|vorausgefüllt/, bescheid: /steuerbescheid|einkommensteuer|vorauszahlung/, lstb: /lohnsteuerbescheinigung|lohnsteuer/,
@@ -288,11 +292,16 @@ export function plSecOf(tag) {
 /**
  * Belege aus Paperless (alle mit „Steuer <Jahr>“) den Bereichen und Punkten der Checkliste zuordnen.
  * docs: [{ id, title, created, tags: [Name], type, corr }]
- * Liefert { bySec: { Bereich: [doc] }, byItem: { id: [doc] }, noSec: [doc], pack: [doc] }.
+ * sphere: 'Privat' | 'Gewerblich' -> nur Belege mit diesem Tag; leer = alle.
+ * Liefert { bySec: { Bereich: [doc] }, byItem: { id: [doc] }, noSec: [doc], pack: [doc], spheres: { Privat: n, Gewerblich: n, '': n } }.
  */
-export function paperlessMatch(docs = []) {
+export function paperlessMatch(docs = [], sphere = '') {
   const bySec = {}, byItem = {}, noSec = [], pack = [];
+  const spheres = Object.fromEntries([...PL_SPHERES, ''].map((s) => [s, 0]));
   for (const d of docs) {
+    const sp = plSphereOf(d.tags);
+    if (!(d.tags || []).some((t) => String(t).toLowerCase() === PL_PACK_TAG.toLowerCase())) spheres[sp]++;
+    if (sphere && sp !== sphere) continue;
     const tags = (d.tags || []).map(String);
     if (tags.some((t) => t.toLowerCase() === PL_PACK_TAG.toLowerCase())) { pack.push(d); continue; }
     const secs = [...new Set(tags.map(plSecOf).filter(Boolean))];
@@ -302,7 +311,7 @@ export function paperlessMatch(docs = []) {
     const it = TAX_CHECKLIST.find((i) => (!secs.length || secs.includes(i.sec)) && PL_HINTS[i.id]?.test(h));
     if (it) (byItem[it.id] ||= []).push(d);
   }
-  return { bySec, byItem, noSec, pack };
+  return { bySec, byItem, noSec, pack, spheres };
 }
 
 export function taxSummary(tx, year, rules) {

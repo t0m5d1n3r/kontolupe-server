@@ -1296,7 +1296,7 @@ function plTaxRow(y, pl, rerun) {
   const msg = h('div', { class: 'small muted' });
   const act = (label, fn, cls = 'btn') => h('button', { class: cls, type: 'button', onclick: async (ev) => { const b = ev.target; b.disabled = true; clear(msg); try { await fn(); } catch (e) { clear(msg).append(h('span', { class: 'neg' }, errMsg(e))); } finally { b.disabled = false; } } }, label);
   return h('div', { class: 'mt' }, h('h3', {}, 'Paperless-ngx'),
-    h('p', { class: 'small muted' }, `Schema: jeder Beleg bekommt den Tag „Steuer ${y}“ und einen Bereich-Tag (${Object.values(I.PL_SEC_TAGS).join(', ')}). Die Checkliste unten zeigt, was davon schon in Paperless liegt.`),
+    h('p', { class: 'small muted' }, `Schema: jeder Beleg bekommt den Tag „Steuer ${y}“, „Privat“ oder „Gewerblich“ und einen Bereich-Tag (${Object.values(I.PL_SEC_TAGS).join(', ')}). „Steuer-Tags anlegen“ legt dazu in Paperless die Ansichten „Steuer ${y}“, „Steuer ${y} – Privat“ und „Steuer ${y} – Gewerblich“ in der Seitenleiste an. Die Checkliste unten zeigt, was davon schon in Paperless liegt.`),
     h('div', { class: 'row wrap' },
       act(`Steuer-Übersicht ${y} an Paperless senden`, async () => {
         if (!S.st.bank?.loggedIn) throw new Error('Bitte erst mit comdirect verbinden.');
@@ -1306,8 +1306,8 @@ function plTaxRow(y, pl, rerun) {
       }),
       act('Steuer-Tags in Paperless anlegen', async () => {
         const r = await api('POST', '/api/tax/paperless/setup', { year: y });
-        const n = r.tags.length + r.document_types.length;
-        toast(n ? `${n} Tag(s)/Dokumenttyp(en) in Paperless angelegt` : 'Alle Steuer-Tags sind schon vorhanden');
+        const n = r.tags.length + r.document_types.length + (r.saved_views?.length || 0);
+        toast(n ? `In Paperless angelegt: ${[...r.tags, ...r.document_types, ...(r.saved_views || [])].join(', ')}` : 'Alle Steuer-Tags sind schon vorhanden');
         rerun();
       })),
     msg);
@@ -1322,16 +1322,21 @@ function checklistCard(y, groups, cfg, edit, pl) {
   let check = { ...(tax.check || {}) };
   let showAll = false;
   const plOk = pl?.configured && !pl.error && pl.docs;
-  const plm = plOk ? I.paperlessMatch(pl.docs) : null;
-  const plSearch = (ids) => `${pl.url}/documents?tags__id__all=${ids.filter(Boolean).join(',')}`;
+  let sphere = ''; // Filter Privat/Gewerblich ('' = alle)
+  let plm = plOk ? I.paperlessMatch(pl.docs) : null;
+  const plSearch = (ids) => `${pl.url}/documents?tags__id__all=${[...ids, sphere && pl.sphereTagIds?.[sphere]].filter(Boolean).join(',')}`;
   const plLink = (d) => h('a', { href: `${pl.url}/documents/${Number(d.id)}/details`, target: '_blank', rel: 'noopener', translate: 'no' }, d.title || `#${d.id}`);
   const plInfo = () => {
     if (!pl?.configured) return null;
     if (pl.error) return h('div', { class: 'alert warn small' }, 'Paperless: ', pl.error);
     if (!pl.tagId) return h('div', { class: 'alert info small' }, `In Paperless gibt es noch keinen Tag „Steuer ${y}“. Lege ihn mit „Steuer-Tags in Paperless anlegen“ an und tagge deine Belege damit.`);
-    const n = pl.docs.length - plm.pack.length;
-    return h('div', { class: 'alert info small' }, h('a', { href: plSearch([pl.tagId]), target: '_blank', rel: 'noopener' }, `📄 ${n} Beleg(e) mit „Steuer ${y}“ in Paperless`),
-      plm.noSec.length ? ` · ${plm.noSec.length} ohne Bereich-Tag` : '', plm.pack.length ? ` · ${plm.pack.length} Steuer-Übersicht(en)` : '');
+    const n = pl.docs.length - plm.pack.length; const sp = plm.spheres;
+    const sel = h('select', { 'aria-label': 'Privat/Gewerblich', class: 'pl-sphere' }, [['', 'alle'], ...I.PL_SPHERES.map((s) => [s, s])].map(([v, l]) => h('option', { value: v, selected: sphere === v }, l)));
+    sel.addEventListener('change', () => { sphere = sel.value; plm = I.paperlessMatch(pl.docs, sphere); render(); });
+    return h('div', { class: 'alert info small row wrap' }, h('a', { href: plSearch([pl.tagId]), target: '_blank', rel: 'noopener' }, `📄 ${n} Beleg(e) mit „Steuer ${y}“ in Paperless`),
+      ` · ${sp.Privat} privat · ${sp.Gewerblich} gewerblich`, sp[''] ? ` · ${sp['']} nicht zugeordnet` : '',
+      plm.noSec.length ? ` · ${plm.noSec.length} ohne Bereich-Tag` : '', plm.pack.length ? ` · ${plm.pack.length} Steuer-Übersicht(en)` : '',
+      h('label', { class: 'row' }, h('span', {}, 'Anzeigen:'), sel));
   };
   const save = async (patch) => {
     try { const r = await saveSettings({ tax: patch }); cfg.tax = r?.tax || { ...tax, ...patch }; } catch (e) { toast(errMsg(e), true); }
@@ -1406,7 +1411,8 @@ async function pAutomatik(body) {
   const a = await get('/api/automation');
   const cb = (v) => h('input', { type: 'checkbox', checked: !!v });
   const P = { enabled: cb(a.paperless.enabled), url: h('input', { value: a.paperless.url, placeholder: 'https://paperless.example.com', spellcheck: 'false' }), token: h('input', { type: 'password', autocomplete: 'off', placeholder: a.paperless.tokenSet ? '•••••• gespeichert (leer = unverändert)' : 'API-Token aus Paperless (Profil → API-Token)' }),
-    tags: h('input', { value: a.paperless.tags }), correspondent: h('input', { value: a.paperless.correspondent }), docTypes: cb(a.paperless.docTypes), noAds: cb(a.paperless.noAds), taxTags: cb(a.paperless.taxTags !== false), since: h('input', { type: 'date', value: a.paperless.since }),
+    tags: h('input', { value: a.paperless.tags }), correspondent: h('input', { value: a.paperless.correspondent }), docTypes: cb(a.paperless.docTypes), noAds: cb(a.paperless.noAds), taxTags: cb(a.paperless.taxTags !== false),
+    sphere: h('select', {}, [['Privat', 'Privat'], ['Gewerblich', 'Gewerblich'], ['', 'nicht zuordnen']].map(([v, l]) => h('option', { value: v, selected: (a.paperless.sphere ?? 'Privat') === v }, l))), since: h('input', { type: 'date', value: a.paperless.since }),
     ca: h('textarea', { rows: 3, placeholder: '-----BEGIN CERTIFICATE----- … (nur bei eigener CA: deren Zertifikat einfügen)', spellcheck: 'false' }), insecure: cb(a.paperless.insecure) };
   if (a.paperless.ca) P.ca.value = a.paperless.ca;
   const R = { enabled: cb(a.report.enabled), mail: cb(a.report.mail), paperless: cb(a.report.paperless) };
@@ -1416,7 +1422,7 @@ async function pAutomatik(body) {
   const chk = (el, label) => h('label', { class: 'check' }, el, h('span', {}, label));
   const saveAll = async () => {
     const body_ = {
-      paperless: { enabled: P.enabled.checked, url: P.url.value.trim(), ...(P.token.value ? { token: P.token.value.trim() } : {}), tags: P.tags.value, correspondent: P.correspondent.value, docTypes: P.docTypes.checked, noAds: P.noAds.checked, taxTags: P.taxTags.checked, since: P.since.value, ca: P.ca.value.trim(), insecure: P.insecure.checked },
+      paperless: { enabled: P.enabled.checked, url: P.url.value.trim(), ...(P.token.value ? { token: P.token.value.trim() } : {}), tags: P.tags.value, correspondent: P.correspondent.value, docTypes: P.docTypes.checked, noAds: P.noAds.checked, taxTags: P.taxTags.checked, sphere: P.sphere.value, since: P.since.value, ca: P.ca.value.trim(), insecure: P.insecure.checked },
       report: { enabled: R.enabled.checked, mail: R.mail.checked, paperless: R.paperless.checked },
       mail: { host: Ml.host.value.trim(), port: Number(Ml.port.value), security: Ml.security.value, user: Ml.user.value.trim(), ...(Ml.pass.value ? { pass: Ml.pass.value } : {}), from: Ml.from.value.trim(), to: Ml.to.value.trim(), insecure: Ml.insecure.checked },
     };
@@ -1431,6 +1437,7 @@ async function pAutomatik(body) {
         fld('Paperless-URL', P.url), fld('API-Token', P.token), fld('Tags (kommagetrennt)', P.tags, 'werden in Paperless angelegt, falls nicht vorhanden'), fld('Korrespondent', P.correspondent),
         chk(P.docTypes, 'Dokumenttyp aus dem Namen setzen (z. B. Finanzreport, Wertpapierabrechnung Kauf)'), chk(P.noAds, 'Werbung nicht übertragen'),
         chk(P.taxTags, 'Steuerrelevante Dokumente zusätzlich mit „Steuer <Jahr>“ und „Kapital“ taggen (z. B. Jahressteuerbescheinigung, Abrechnungen)'),
+        fld('Steuerbelege zuordnen als', P.sphere, 'Tag „Privat“ oder „Gewerblich“ – gilt für Postbox-Belege und die Steuer-Übersicht'),
         fld('Nur Dokumente ab', P.since, 'leer = alle; bereits übertragene werden nie doppelt gesendet'),
         h('details', {}, h('summary', { class: 'small' }, 'Zertifikat (bei eigener CA)'), P.ca, chk(P.insecure, 'Zertifikat nicht prüfen (nicht empfohlen)')),
         h('p', { class: 'small muted' }, `${a.synced} Dokument(e) bereits übertragen.`),

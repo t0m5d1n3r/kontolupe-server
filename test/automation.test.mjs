@@ -93,6 +93,11 @@ const r2 = await syncPaperless(cd, plCfg, state);
 t('pl idempotent', r2.uploaded === 0 && r2.todo === 0, r2);
 const r3 = await syncPaperless(cd, { ...plCfg, taxTags: false }, { synced: [] });
 t('pl taxTags off', r3.uploaded === 4 && r3.tax === 0, r3);
+const before = PL.docs.length;
+await syncPaperless(cd, { ...plCfg, sphere: 'Gewerblich' }, { synced: [] });
+const gw = PL.docs.slice(before);
+t('pl sphere tag', gw.find((d) => /Dividendengutschrift/.test(d.title)).tags.includes(tagId('Gewerblich')) && !gw.find((d) => /Finanzreport/.test(d.title)).tags.includes(tagId('Gewerblich')), gw);
+PL.docs.splice(before);
 
 // Steuerjahr eines Postbox-Dokuments
 const ty = (name, dateCreation, advertisement = false) => taxYearOfDoc({ name, dateCreation, advertisement });
@@ -104,15 +109,17 @@ t('ty none', ty('Kontoauszug', '2026-03-01') === null && ty('Steuerinfo Werbung'
 
 // Steuer-Schema anlegen, Übersicht senden, Belege lesen
 const c1 = await setupTaxStructure(plCfg, 2026);
-t('setup creates missing', c1.tags.includes('Steuer-Paket') && c1.tags.includes('Vorsorge') && !c1.tags.includes('Kapital') && !c1.tags.includes('Steuer 2026') && c1.document_types.includes('Rechnung'), c1);
+t('setup creates missing', c1.tags.includes('Steuer-Paket') && c1.tags.includes('Vorsorge') && c1.tags.includes('Privat') && !c1.tags.includes('Kapital') && !c1.tags.includes('Steuer 2026') && c1.document_types.includes('Rechnung'), c1);
+const sv = objs.saved_views.find((v) => v.name === 'Steuer 2026 – Gewerblich');
+t('setup saved views', c1.saved_views.length === 3 && sv && sv.show_in_sidebar === true && JSON.stringify(sv.filter_rules) === JSON.stringify([{ rule_type: 6, value: String(tagId('Steuer 2026')) }, { rule_type: 6, value: String(tagId('Gewerblich')) }]), objs.saved_views);
 const c2 = await setupTaxStructure(plCfg, 2026);
-t('setup idempotent', c2.tags.length === 0 && c2.document_types.length === 0, c2);
-const so = await sendTaxOverview(cd, 2026, { rules, settings: { tax: { fsa: 1000 } }, notes: {} }, plCfg);
+t('setup idempotent', c2.tags.length === 0 && c2.document_types.length === 0 && c2.saved_views.length === 0, c2);
+const so = await sendTaxOverview(cd, 2026, { rules, settings: { tax: { fsa: 1000 } }, notes: {} }, { ...plCfg, sphere: 'Privat' });
 const sod = docBy(/^Steuer-Übersicht 2026 \(Stand /);
-t('send overview', so.title.startsWith('Steuer-Übersicht 2026') && sod && sod.tags.includes(tagId('Steuer 2026')) && sod.tags.includes(tagId('Steuer-Paket')) && /%PDF-/.test(uploads.at(-1)), { so, sod });
+t('send overview', so.title.startsWith('Steuer-Übersicht 2026') && sod && sod.tags.includes(tagId('Steuer 2026')) && sod.tags.includes(tagId('Steuer-Paket')) && sod.tags.includes(tagId('Privat')) && /%PDF-/.test(uploads.at(-1)), { so, sod });
 // manuell abgelegte Belege (wie in Paperless getaggt) + viele weitere fuer die Seitenaufteilung
 const hm = PL.add('correspondents', 'HanseMerkur');
-PL.docs.push({ id: 9001, title: 'Beitragsbescheinigung 2026', created: '2027-01-20', tags: [tagId('Steuer 2026'), tagId('Vorsorge')], correspondent: hm, document_type: objs.document_types.find((x) => x.name === 'Bescheinigung').id });
+PL.docs.push({ id: 9001, title: 'Beitragsbescheinigung 2026', created: '2027-01-20', tags: [tagId('Steuer 2026'), tagId('Vorsorge'), tagId('Privat')], correspondent: hm, document_type: objs.document_types.find((x) => x.name === 'Bescheinigung').id });
 for (let i = 0; i < 120; i++) PL.docs.push({ id: 10000 + i, title: `Rezept ${i}`, created: '2026-05-01', tags: [tagId('Steuer 2026')], correspondent: null, document_type: null });
 const ld = await loadTaxDocs(plCfg, 2026);
 const bb = ld.docs.find((d) => d.id === 9001);
@@ -121,6 +128,9 @@ t('load docs names', bb && bb.corr === 'HanseMerkur' && bb.type === 'Bescheinigu
 const mt = I.paperlessMatch(ld.docs);
 t('match', mt.byItem.kv?.[0]?.id === 9001 && mt.pack.length === 1 && mt.bySec['Kapital & Vermögen']?.length === 2 && mt.byItem.krankheit?.length === 120, Object.fromEntries(Object.entries(mt.byItem).map(([k, v]) => [k, v.length])));
 t('load no tag', (await loadTaxDocs(plCfg, 2019)).tagId === null);
+t('load sphere ids', ld.sphereTagIds.Privat === tagId('Privat') && ld.sphereTagIds.Gewerblich === tagId('Gewerblich'), ld.sphereTagIds);
+const mp = I.paperlessMatch(ld.docs, 'Privat'), mg = I.paperlessMatch(ld.docs, 'Gewerblich');
+t('match sphere', mt.spheres.Privat === 1 && mt.spheres[''] === 122 && mp.byItem.kv?.length === 1 && !mp.byItem.krankheit && !mg.byItem.kv && mg.pack.length === 0, { s: mt.spheres, p: Object.keys(mp.byItem), g: Object.keys(mg.byItem) });
 PL.close();
 
 // --- SMTP (Fake, unverschluesselt) ---

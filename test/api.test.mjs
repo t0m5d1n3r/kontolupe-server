@@ -60,11 +60,15 @@ try {
     r = await o('GET', '/api/tax/paperless?year=2026');
     t('tax paperless no tag yet', r.j.data.configured === true && r.j.data.tagId === null && r.j.data.url === PL.url && !/TESTTOKEN/.test(r.txt), r.j);
     r = await o('POST', '/api/tax/paperless/setup', { year: 2026 });
-    t('tax paperless setup', r.status === 200 && r.j.tags.includes('Steuer 2026') && r.j.document_types.includes('Bescheinigung'), r.j);
+    t('tax paperless setup', r.status === 200 && r.j.tags.includes('Steuer 2026') && r.j.tags.includes('Gewerblich') && r.j.saved_views.length === 3 && r.j.document_types.includes('Bescheinigung'), r.j);
     r = await o('POST', '/api/tax/paperless/send', { year: 2026 });
     t('tax paperless send', r.status === 200 && /^Steuer-Übersicht 2026/.test(r.j.title) && PL.uploads.length === 1, r.j);
     r = await o('GET', '/api/tax/paperless?year=2026');
-    t('tax paperless docs', r.j.data.docs.length === 1 && r.j.data.docs[0].tags.includes('Steuer-Paket'), r.j);
+    t('tax paperless docs', r.j.data.docs.length === 1 && r.j.data.docs[0].tags.includes('Steuer-Paket') && r.j.data.docs[0].tags.includes('Privat'), r.j);
+    await o('PUT', '/api/automation', { paperless: { sphere: 'Gewerblich' } });
+    t('sphere saved', (await o('GET', '/api/automation')).j.data.paperless.sphere === 'Gewerblich');
+    await o('PUT', '/api/automation', { paperless: { sphere: 'Unsinn' } });
+    t('sphere sanitised', (await o('GET', '/api/automation')).j.data.paperless.sphere === '');
     t('tax paperless bad year', (await o('GET', '/api/tax/paperless?year=1999')).status === 400);
     await o('PUT', '/api/automation', { paperless: { token: 'falsch' } });
     r = await o('GET', '/api/tax/paperless?year=2026');

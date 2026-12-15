@@ -63,7 +63,7 @@ Kontolupe runs as a single hardened Docker container in your home network. It ta
 | **Depot** | Positions, depot transactions, dividend calendar, tax-free allowance usage, advance lump-sum tax estimate, costs, allocation by region/type/sector with rebalancing hints |
 | **Orders & trading** | Order book, cancel orders; trading with cost disclosure, validation and TAN – **disabled by default** |
 | **Postbox** | List, view and download documents (PDF) |
-| **Taxes** | Yearly overview of 21 tax-relevant groups with the matching German tax form, **document checklist** per year, **tax package** (PDF + Excel CSV + Postbox documents as ZIP); with **Paperless-ngx as tax archive**: tags "Steuer &lt;year&gt;" plus area, tax overview sent to Paperless, checklist shows the documents stored there |
+| **Taxes** | Yearly overview of 21 tax-relevant groups with the matching German tax form, **document checklist** per year, **tax package** (PDF + Excel CSV + Postbox documents as ZIP); with **Paperless-ngx as tax archive**: tags "Steuer &lt;year&gt;", "Privat"/"Gewerblich" (private/business) plus area, saved views per year, tax overview sent to Paperless, checklist shows the documents stored there |
 | **Automation** | After each login: new Postbox PDFs to **Paperless-ngx**, **monthly PDF report** by e-mail (SMTP) and/or to Paperless |
 | **Export center** | Any period, CSV/JSON, accounts, depot, orders, history, HTML report and Postbox PDFs in one ZIP |
 | **Multi-user** | Owner, member and read-only roles with invitation codes; each user has their own passphrase; overview of signed-in users and sessions |

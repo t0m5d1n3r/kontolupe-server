@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format follows [Kee
   - Postbox sync additionally tags tax-relevant documents with `Steuer <year>` and `Kapital` (annual tax certificate, settlements, cost information; year taken from the name, otherwise January–May documents count for the previous year). Can be switched off under Automation.
   - Taxes → tax package: "Create tax tags in Paperless" creates `Steuer <year>`, `Steuer-Paket`, the area tags (Grundlagen, Arbeit, Vorsorge, Sonderausgaben, Kinder, Wohnen, Gesundheit, Kapital, Einkünfte) and the document types Bescheinigung, Rechnung, Bescheid, Quittung, Abrechnung, Steuer-Übersicht; "Send tax overview to Paperless" files the PDF with `Steuer <year>` and `Steuer-Paket`.
   - The document checklist reads all Paperless documents tagged `Steuer <year>` (metadata only) and shows per area and item which documents are already there, with links into Paperless and a "mark as done" suggestion.
+  - Private vs. business: tags `Privat` / `Gewerblich`. Postbox documents and the tax overview get the tag chosen under Automation (default `Privat`). "Create tax tags" also creates the saved views `Steuer <year>`, `Steuer <year> – Privat` and `Steuer <year> – Gewerblich` in the Paperless sidebar, and the checklist can be filtered by private/business.
 
 ### Fixed
 - Paperless-ngx: connection test and upload failed with "HTTP 406" on current Paperless-ngx (2.x, API versions 9/10). Kontolupe no longer pins an old API version and uses the server's default.
