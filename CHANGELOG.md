@@ -4,11 +4,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-15
+
 ### Added
 - Unraid template (`unraid/kontolupe.xml`) with instructions in the README; listed in Unraid Community Applications.
 - CasaOS / ZimaOS app definition (`casaos/docker-compose.yml`).
 - German README is now the default (`README.md`), English in `README.en.md`; uniform screenshot gallery.
-- Animated tour, 30-second demo command and project contact addresses in the README.
+- Animated tour and 30-second demo command in the README.
 - README redesign: cover image (German and English), key figures, uniform badges, light/dark screenshot and an "Under the hood" section.
 - **Paperless-ngx as tax archive** (owner only):
   - Postbox sync additionally tags tax-relevant documents with `Steuer <year>` and `Kapital` (annual tax certificate, settlements, cost information; year taken from the name, otherwise January–May documents count for the previous year). Can be switched off under Automation.

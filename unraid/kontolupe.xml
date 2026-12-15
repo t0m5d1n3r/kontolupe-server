@@ -20,8 +20,14 @@ Independent community project, not affiliated with comdirect bank AG.</Overview>
   <License>MIT</License>
   <Shell>sh</Shell>
   <MinVer>6.10</MinVer>
-  <Date>2026-12-13</Date>
-  <Changes>Initial Community Applications release (Kontolupe 1.1.0).</Changes>
+  <Date>2026-12-15</Date>
+  <Changes>### 1.2.0 (2026-12-15)&#xD;
+- Paperless-ngx as tax archive: tax tags per year, private/business, saved views, checklist with documents&#xD;
+- Fix: HTTP 406 with Paperless-ngx 2.x&#xD;
+- Tax groups recognise many more keywords&#xD;
+&#xD;
+### 1.1.0 (2026-12-13)&#xD;
+- Initial Community Applications release</Changes>
   <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/dashboard.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/radar-jump.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/t0m5d1n3r/kontolupe-server/main/docs/images/steuern.png</Screenshot>

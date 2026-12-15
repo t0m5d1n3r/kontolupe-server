@@ -1,7 +1,7 @@
 name: kontolupe
 services:
   kontolupe:
-    image: ghcr.io/t0m5d1n3r/kontolupe-server:1.1.0
+    image: ghcr.io/t0m5d1n3r/kontolupe-server:1.2.0
     container_name: kontolupe
     restart: unless-stopped
     network_mode: bridge
@@ -123,10 +123,10 @@ x-casaos:
         After installing, open the app via HTTPS, accept the self-signed certificate and enter the setup code from the container log. Set DEMO_MODE to true to try it without a bank account. A real connection needs comdirect REST API access (client ID and secret) and the photoTAN/push-TAN app.
       de_DE: |
         Nach der Installation die App per HTTPS öffnen, das selbstsignierte Zertifikat akzeptieren und den Einrichtungscode aus dem Container-Log eingeben. Mit DEMO_MODE=true lässt sie sich ohne Bankkonto ausprobieren. Für die echte Verbindung brauchst du comdirect-REST-API-Zugang (Client-ID und Secret) und die photoTAN-/Push-TAN-App.
-  version: "1.1.0"
-  update_at: "2026-12-13"
+  version: "1.2.0"
+  update_at: "2026-12-15"
   release_notes:
-    en_US: First CasaOS release (Kontolupe 1.1.0, 12 languages).
+    en_US: Kontolupe 1.2.0 – Paperless-ngx as tax archive (tax tags, private/business, checklist), fix for HTTP 406 on Paperless-ngx 2.x, better tax-group keywords.
   website: https://github.com/t0m5d1n3r/kontolupe-server
   repo: https://github.com/t0m5d1n3r/kontolupe-server
   support: https://github.com/t0m5d1n3r/kontolupe-server/issues
