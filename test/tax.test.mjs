@@ -42,6 +42,41 @@ for (const m of raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)) { try { te
 t('pdf checkliste', /Beleg-Checkliste 2026/.test(text), text.length);
 t('pdf anlage spalte', /Anlage Vorsorgeaufwand|Anlage KAP/.test(text));
 t('liesmich', pack.files.find((f) => f.name.endsWith('LIESMICH.txt')).data.includes('Beleg-Checkliste'));
+// Stichwoerter der Steuergruppen: Einzelbuchung -> erwartete Gruppe ('' = keine)
+const mkTx = (name, info, amt) => ({ bookingDate: '2026-03-01', amount: { value: String(amt), unit: 'EUR' }, [amt < 0 ? 'creditor' : 'remitter']: { holderName: name }, remittanceInfo: info });
+const groupOf = (name, info, amt) => I.taxSummary([mkTx(name, info, amt)], 2026, DEFAULT_RULES).find((x) => x.items.length)?.id || '';
+for (const [name, info, amt, want] of [
+  ['Malermeister Schmidt', 'Rechnung 88', -900, 'handwerker'],
+  ['Mueller Sanitaer und Heizung GmbH', 'Rechnung 4711 Thermenwartung', -320, 'handwerker'],
+  ['Bodenleger Krause', 'Parkett verlegen Rechnung 12', -1500, 'handwerker'],
+  ['Miele Kundendienst', 'Reparatur Waschmaschine', -180, 'handwerker'],
+  ['Thomas Glaser', 'Geburtstag', -50, ''],
+  ['Caritas Sozialstation', 'Pflegedienst Rechnung 123', -180, 'haushalt'],
+  ['Diakonie Kita Regenbogen', 'Betreuungsgebuehr Maerz', -300, 'kinder'],
+  ['DRK Kreisverband', 'Erste-Hilfe-Kurs Fuehrerschein', -45, ''],
+  ['Gebaeudereinigung Blitz GmbH', 'Rechnung Fensterreinigung', -90, 'haushalt'],
+  ['Aerzte ohne Grenzen e.V.', 'Danke', -50, 'spenden'],
+  ['NABU e.V.', 'Mitgliedsbeitrag 2026', -48, 'spenden'],
+  ['SPD Kreisverband', 'Mitgliedsbeitrag', -10, 'spenden'],
+  ['Rheinbahn AG', 'Abo 12345 Monat 03/2026', -63, 'fahrt'],
+  ['BVG', 'Deutschland-Ticket 03/2026', -63, 'fahrt'],
+  ['hkk Krankenkasse', 'Beitrag freiwillig 03/2026', -220, 'kranken'],
+  ['Techniker', 'TK Beitrag 03/2026', -220, 'kranken'],
+  ['TK Maxx', 'Kartenzahlung', -30, ''],
+  ['Barmenia Krankenversicherung AG', 'Beitrag', -480, 'kranken'],
+  ['Deutsche Post AG Renten Service', 'Rente 03/2026', 1400, 'rente'],
+  ['Bundesagentur fuer Arbeit Familienkasse', 'Kindergeld 03/2026', 255, ''],
+  ['Bundesagentur fuer Arbeit', 'ALG I 03/2026', 1100, 'lohnersatz'],
+  ['Jobcenter Musterstadt', 'Buergergeld 03/2026', 560, ''],
+  ['PVS Rhein-Ruhr', 'Rechnung Dr. med. Meier', -140, 'gesundheit'],
+  ['Airbnb Payments', 'Payout', 800, 'miete'],
+  ['Hausverwaltung Meier', 'Rueckzahlung Mietkaution', 1500, ''],
+  ['Buhl Data Service', 'WISO Steuer 2026', -40, 'beratung'],
+  ['Stadtkasse Musterstadt', 'Hundesteuer 2026', -120, ''],
+  ['Finanzamt Musterstadt', 'ESt 2025 Nachzahlung', -800, 'steuern'],
+  ['Bybit', 'Deposit', -500, 'krypto'],
+  ['GEW Landesverband', 'Mitgliedsbeitrag', -25, 'werbung'],
+]) { const got = groupOf(name, info, amt); t(`gruppe ${name}`, got === want, { want, got }); }
 console.log(`OK ${ok}  FAIL ${bad}`);
 
 if (bad) process.exitCode = 1;
