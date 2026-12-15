@@ -315,7 +315,7 @@ node scripts/tour.mjs                                          # animierten Rund
 
 Beiträge sind willkommen – siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Kontakt: **kontolupe@2csystems.de** · Sicherheitsprobleme: **security@2csystems.de** (siehe [SECURITY.md](SECURITY.md)). Fehler und Wünsche bitte als [GitHub-Issue](https://github.com/t0m5d1n3r/kontolupe-server/issues).
+Kontakt: Fehler, Fragen und Wünsche bitte als [GitHub-Issue](https://github.com/t0m5d1n3r/kontolupe-server/issues). Sicherheitsprobleme bitte vertraulich über [Report a vulnerability](https://github.com/t0m5d1n3r/kontolupe-server/security/advisories/new) melden (siehe [SECURITY.md](SECURITY.md)).
 
 ## Lizenz
 
