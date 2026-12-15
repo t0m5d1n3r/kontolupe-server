@@ -2,7 +2,4 @@ blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
     url: https://github.com/t0m5d1n3r/kontolupe-server/security/advisories/new
-    about: Please report security problems privately (or e-mail security@2csystems.de).
-  - name: Contact
-    url: mailto:kontolupe@2csystems.de
-    about: Questions that are not bugs or feature requests.
+    about: Please report security problems privately.
