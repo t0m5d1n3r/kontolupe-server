@@ -100,7 +100,7 @@ Die Kontolupe läuft als einzelner, gehärteter Docker-Container in deinem Heimn
 | **Depot** | Positionen, Depotumsätze, Dividendenkalender, Freistellungsauftrag, Vorabpauschale (Schätzung), Kosten, Aufteilung nach Region/Art/Branche mit Hinweisen zum Umschichten |
 | **Orders & Handel** | Orderbuch, Orders löschen; Handel mit Kostenausweis, Validierung und TAN – **standardmäßig aus** |
 | **Postbox** | Dokumente auflisten, ansehen, herunterladen |
-| **Steuern** | Jahresübersicht in 21 Steuergruppen mit passender Anlage, **Beleg-Checkliste** je Jahr, **Steuer-Paket** (PDF, Excel-CSV, Postbox-Dokumente als ZIP) |
+| **Steuern** | Jahresübersicht in 21 Steuergruppen mit passender Anlage, **Beleg-Checkliste** je Jahr, **Steuer-Paket** (PDF, Excel-CSV, Postbox-Dokumente als ZIP); mit **Paperless-ngx als Steuerablage**: Tags „Steuer &lt;Jahr&gt;“, „Privat“/„Gewerblich“ plus Bereich, gespeicherte Ansichten je Jahr, Steuer-Übersicht nach Paperless, Checkliste zeigt die dort abgelegten Belege |
 | **Automatik** | Nach jeder Anmeldung: neue Postbox-PDFs an **Paperless-ngx**, **Monatsbericht** als PDF per Mail und/oder an Paperless |
 | **Export-Center** | Beliebiger Zeitraum, CSV/JSON, Konten, Depot, Orders, Verlauf, HTML-Bericht und Postbox-PDFs in einem ZIP |
 | **Mehrbenutzer** | Rollen Besitzer, Mitglied, Nur lesen; Einladungs-Codes, eigene Passphrase je Person; Übersicht aller Anmeldungen und Sitzungen |
@@ -381,7 +381,7 @@ node scripts/tour.mjs                                          # animierten Rund
 
 Beiträge sind willkommen – siehe [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Kontakt: **kontolupe@2csystems.de** · Sicherheitsprobleme: **security@2csystems.de** (siehe [SECURITY.md](SECURITY.md)). Fehler und Wünsche bitte als [GitHub-Issue](https://github.com/t0m5d1n3r/kontolupe-server/issues).
+Kontakt: Fehler, Fragen und Wünsche bitte als [GitHub-Issue](https://github.com/t0m5d1n3r/kontolupe-server/issues). Sicherheitsprobleme bitte vertraulich über [Report a vulnerability](https://github.com/t0m5d1n3r/kontolupe-server/security/advisories/new) melden (siehe [SECURITY.md](SECURITY.md)).
 
 ## Lizenz
 

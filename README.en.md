@@ -103,7 +103,7 @@ The user interface is available in **12 languages** (German, English, French, Sp
 | **Depot** | Positions, depot transactions, dividend calendar, tax-free allowance usage, advance lump-sum tax estimate, costs, allocation by region/type/sector with rebalancing hints |
 | **Orders & trading** | Order book, cancel orders; trading with cost disclosure, validation and TAN – **disabled by default** |
 | **Postbox** | List, view and download documents (PDF) |
-| **Taxes** | Yearly overview of 21 tax-relevant groups with the matching German tax form, **document checklist** per year, **tax package** (PDF + Excel CSV + Postbox documents as ZIP) |
+| **Taxes** | Yearly overview of 21 tax-relevant groups with the matching German tax form, **document checklist** per year, **tax package** (PDF + Excel CSV + Postbox documents as ZIP); with **Paperless-ngx as tax archive**: tags "Steuer &lt;year&gt;", "Privat"/"Gewerblich" (private/business) plus area, saved views per year, tax overview sent to Paperless, checklist shows the documents stored there |
 | **Automation** | After each login: new Postbox PDFs to **Paperless-ngx**, **monthly PDF report** by e-mail (SMTP) and/or to Paperless |
 | **Export center** | Any period, CSV/JSON, accounts, depot, orders, history, HTML report and Postbox PDFs in one ZIP |
 | **Multi-user** | Owner, member and read-only roles with invitation codes; each user has their own passphrase; overview of signed-in users and sessions |
@@ -401,7 +401,7 @@ node scripts/tour.mjs                                          # rebuild the ani
 
 Issues and pull requests are welcome – see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Contact: **kontolupe@2csystems.de** · security problems: **security@2csystems.de** (see [SECURITY.md](SECURITY.md)). For bugs and feature requests please use [GitHub issues](https://github.com/t0m5d1n3r/kontolupe-server/issues).
+Contact: for bugs, questions and feature requests please use [GitHub issues](https://github.com/t0m5d1n3r/kontolupe-server/issues). Please report security problems privately via [Report a vulnerability](https://github.com/t0m5d1n3r/kontolupe-server/security/advisories/new) (see [SECURITY.md](SECURITY.md)).
 
 ## License
 

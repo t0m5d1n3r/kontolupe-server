@@ -189,6 +189,9 @@ h3{margin:12px 0 8px;font-size:1rem}
 .ckitem.na{opacity:.55}
 .ckitem.irrelevant .ckmain>div:first-child::after{content:" (laut Profil nicht zutreffend)";color:var(--muted);font-size:.8rem}
 .ckitem .hits{color:var(--info);margin-top:2px}
+.ckitem .pl-hit{margin-top:2px}
+.ckitem .pl-hit .btn{margin-left:6px;padding:1px 8px}
+.cksec h3 .pl-sec{font-weight:400;margin-left:6px}
 .ckstate{width:auto;min-width:8.5rem}
 .ckstate.s-done{border-color:var(--pos);color:var(--pos)}
 @media print{.ckstate{border:0;appearance:none}}
